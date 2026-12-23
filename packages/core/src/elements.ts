@@ -140,19 +140,11 @@ export function elementPrims(el: PageElement): Prim[] {
   let prims: Prim[];
   switch (el.type) {
     case 'stroke': {
-      const highlighter = el.tool === 'highlighter';
-      const d = el.pressure ? outlinePath(el.points, el.width) : linePath(el.points);
+      const multiply = el.tool === 'highlighter';
       prims = [
-        {
-          t: 'group',
-          tx: el.x,
-          ty: el.y,
-          children: [
-            el.pressure
-              ? { t: 'path', d, fill: el.color, multiply: highlighter }
-              : { t: 'path', d, stroke: el.color, sw: el.width, multiply: highlighter },
-          ],
-        },
+        el.pressure
+          ? { t: 'path', d: outlinePath(el.points, el.width, el.x, el.y), fill: el.color, multiply }
+          : { t: 'path', d: linePath(el.points, el.x, el.y), stroke: el.color, sw: el.width, multiply },
       ];
       break;
     }

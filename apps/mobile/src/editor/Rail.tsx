@@ -97,6 +97,8 @@ export function Rail({ editor, inset }: { editor: Editor; inset: number }) {
         keyExtractor={(p) => p.id}
         renderItem={({ item, index }) => <PageCard editor={editor} page={item} index={index} on={item.id === current} width={138} height={134} image={image} onOpen={(p) => editor.go(p.id)} />}
         getItemLayout={(_, index) => ({ length: PITCH, offset: PITCH * index, index })}
+        initialNumToRender={6}
+        maxToRenderPerBatch={4}
         ItemSeparatorComponent={Gap}
         extraData={current}
         onLayout={(e) => setRoom(e.nativeEvent.layout.height)}
@@ -133,6 +135,8 @@ function Sheet({ editor, close }: { editor: Editor; close: () => void }) {
         data={pages}
         key={columns}
         numColumns={columns}
+        initialNumToRender={3}
+        maxToRenderPerBatch={3}
         keyExtractor={(p) => p.id}
         extraData={current}
         columnWrapperStyle={{ gap: 8, justifyContent: 'flex-start' }}

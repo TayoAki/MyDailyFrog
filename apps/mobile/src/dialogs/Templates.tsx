@@ -1,6 +1,6 @@
 import { colors, PAGE_W, template as findTemplate, TEMPLATE_CATEGORIES, templatePrims, TEMPLATES, type Prim, type Template, type TemplateCategory } from '@frog/core';
 import { memo, useMemo, useState } from 'react';
-import { ScrollView, View } from 'react-native';
+import { FlatList, Platform, ScrollView, View } from 'react-native';
 import { Prims } from '@/draw/Prims';
 import { useLayout } from '@/lib/layout';
 import { Button, IconButton } from '@/ui/Button';
@@ -79,11 +79,23 @@ function Templates({ value, action, onDone, close }: { value: string; action: (n
           </Press>
         ))}
       </ScrollView>
-      <ScrollView key={category ?? 'all'} style={{ flex: 1, marginTop: 14 }} role="radiogroup" aria-label="Page templates" contentContainerStyle={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: gap, rowGap: 14, paddingHorizontal: side, paddingTop: 4, paddingBottom: 16 }}>
-        {list.map((t) => (
-          <Tile key={t.id} t={t} on={t.id === picked} width={tile} onPick={setPicked} />
-        ))}
-      </ScrollView>
+      <FlatList
+        key={`${category} ${columns}`}
+        data={list}
+        extraData={picked}
+        keyExtractor={(t) => t.id}
+        numColumns={columns}
+        renderItem={({ item }) => <Tile t={item} on={item.id === picked} width={tile} onPick={setPicked} />}
+        // Rows. All samples at once would keep a phone busy for a while before anything is there.
+        initialNumToRender={4}
+        maxToRenderPerBatch={2}
+        windowSize={Platform.OS === 'web' ? 21 : 5}
+        style={{ flex: 1, marginTop: 14 }}
+        role="radiogroup"
+        aria-label="Page templates"
+        columnWrapperStyle={{ gap, paddingHorizontal: side }}
+        contentContainerStyle={{ gap: 14, paddingTop: 4, paddingBottom: 16 }}
+      />
       <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 14, paddingHorizontal: compact ? side : 45, paddingTop: 14, paddingBottom: compact ? 18 : 29, borderTopWidth: 1, borderColor: '#eef1ec' }}>
         <Button label="Cancel" onPress={close} />
         <Button kind="primary" label={action(findTemplate(picked).name.toLowerCase())} onPress={() => finish(picked)} style={{ minWidth: 192, flexShrink: 1 }} />

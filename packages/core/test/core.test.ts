@@ -16,6 +16,7 @@ import {
   formatPath,
   freeSpace,
   isId,
+  joinPaths,
   layoutDraft,
   layoutText,
   linePath,
@@ -166,6 +167,24 @@ describe('ink', () => {
     const line = stroke([0, 0, 100, 0], 50, 50);
     assert.ok(eraserHits(line, { x: 100, y: 0 }, { x: 100, y: 100 }, 8));
     assert.ok(!eraserHits(line, { x: 100, y: 80 }, { x: 100, y: 120 }, 8));
+  });
+  it('is painted in one go where the pen stays the same, in the same order as before', () => {
+    const green = (x: number) => ({ t: 'path' as const, d: `M${x} 0h9`, stroke: '#174e39', sw: 4 });
+    const red = { ...green(30), stroke: '#c0392b' };
+    const marker = (x: number) => ({ t: 'path' as const, d: `M${x} 0h9`, stroke: '#ffe29b', sw: 20, multiply: true });
+    assert.deepEqual(
+      joinPaths([green(0), green(10), red, green(20), marker(0), marker(10)]).map((p) => p.t === 'path' && p.d),
+      ['M0 0h9M10 0h9', 'M30 0h9', 'M20 0h9', 'M0 0h9', 'M10 0h9'],
+      'a marker gets darker where it crosses itself, so its strokes stay apart',
+    );
+    const page = Array.from({ length: 800 }, (_, i) => elementPrims(stroke([0, 0, 40, 6], i, i))).flat();
+    assert.equal(joinPaths(page).length, 1);
+  });
+  it('keeps the size and place of boxes and circles that are painted together', () => {
+    const [both] = joinPaths([{ t: 'rect', x: 10, y: 20, w: 100, h: 50, r: 8, fill: '#ffffff' }, { t: 'ellipse', cx: 200, cy: 100, rx: 30, ry: 20, fill: '#ffffff' }]);
+    assert.ok(both?.t === 'path');
+    const box = pathBounds(parsePath(both.d))!;
+    for (const [side, wanted] of Object.entries({ x: 10, y: 20, w: 220, h: 100 })) assert.ok(Math.abs(box[side as 'x'] - wanted) < 0.5, side);
   });
 });
 

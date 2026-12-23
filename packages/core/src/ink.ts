@@ -145,8 +145,12 @@ export function traceOutline(points: number[], width: number, sink: PathSink): v
 
 class StringSink implements PathSink {
   d = '';
+  constructor(
+    private x: number,
+    private y: number,
+  ) {}
   private add(command: string, ...n: number[]): void {
-    this.d += command + n.map((v) => Math.round(v * 100) / 100).join(' ');
+    this.d += command + n.map((v, i) => Math.round((v + (i % 2 ? this.y : this.x)) * 100) / 100).join(' ');
   }
   moveTo(x: number, y: number): void {
     this.add('M', x, y);
@@ -165,14 +169,15 @@ class StringSink implements PathSink {
   }
 }
 
-export function linePath(points: number[], stride = 2): string {
-  const sink = new StringSink();
-  traceLine(points, stride, sink);
+/** The points can be relative to a place on the page. */
+export function linePath(points: number[], x = 0, y = 0): string {
+  const sink = new StringSink(x, y);
+  traceLine(points, 2, sink);
   return sink.d;
 }
 
-export function outlinePath(points: number[], width: number): string {
-  const sink = new StringSink();
+export function outlinePath(points: number[], width: number, x = 0, y = 0): string {
+  const sink = new StringSink(x, y);
   traceOutline(points, width, sink);
   return sink.d;
 }

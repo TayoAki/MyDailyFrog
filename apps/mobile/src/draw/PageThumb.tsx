@@ -7,10 +7,14 @@ import { primsOf } from './primsOf';
 
 const NONE: PageElement[] = [];
 
-/** The top of a page, small. Shows the writing column, because full pages would be unreadable at this size. */
-export const PageThumb = memo(function PageThumb({ template, elements = NONE, width, height, image, whole }: { template: string; elements?: PageElement[]; width: number; height: number; image: ImageSource; whole?: boolean }) {
+/**
+ * The top of a page, small. Shows the writing column, because full pages would be unreadable at this size. Only paper with
+ * printed words, such as a weekly plan, is shown in its full width: nobody would recognize a part of it.
+ */
+export const PageThumb = memo(function PageThumb({ template, elements = NONE, width, height, image }: { template: string; elements?: PageElement[]; width: number; height: number; image: ImageSource }) {
   const prims = useMemo(() => [...elements].sort(byPaintOrder).flatMap(primsOf), [elements]);
   const paper = useMemo(() => templatePrims(template), [template]);
+  const whole = paper.some((p) => p.t === 'text');
   const column = contentColumn(template);
   // A little of the margin on both sides of the writing.
   const span = whole ? PAGE_W : Math.min(PAGE_W, column.w + 56);

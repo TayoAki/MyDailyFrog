@@ -1,5 +1,5 @@
-import { groupTransform, type Prim } from '@frog/core';
-import { memo } from 'react';
+import { groupTransform, joinPaths, type Prim } from '@frog/core';
+import { memo, useMemo } from 'react';
 import { family } from '@/lib/family';
 import { Ellipse, G, imageHref, multiply, Path, Rect, SvgImage, SvgText } from '@/ui/tags';
 
@@ -60,7 +60,8 @@ function One({ p, image }: { p: Prim; image: ImageSource }) {
   }
 }
 
-/** Paints the shared drawing instructions as SVG elements. */
+/** Paints the shared drawing instructions as SVG elements. On phones each of them is a view of its own, so few are better. */
 export const Prims = memo(function Prims({ prims, image }: { prims: Prim[]; image: ImageSource }) {
-  return prims.map((p, i) => <One key={i} p={p} image={image} />);
+  const joined = useMemo(() => joinPaths(prims), [prims]);
+  return joined.map((p, i) => <One key={i} p={p} image={image} />);
 });
