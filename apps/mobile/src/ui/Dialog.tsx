@@ -8,12 +8,15 @@ import { Input, Problem } from './Field';
 import { openDialog } from './overlay';
 import { T } from './Text';
 
-/** The card from the design: a serif title, a scrolling body, and buttons that stay in reach. */
-export function Dialog({ title, onClose, width = 616, height, children, footer }: { title: string; onClose: () => void; width?: number; height?: number; children: ReactNode; footer?: ReactNode }) {
+/**
+ * The card from the design: a serif title, a scrolling body, and buttons that stay in reach.
+ * `height` is the least it takes up. `problem` stays in sight next to the buttons.
+ */
+export function Dialog({ title, onClose, width = 616, height, children, footer, problem }: { title: string; onClose: () => void; width?: number; height?: number; children: ReactNode; footer?: ReactNode; problem?: string }) {
   const { compact } = useLayout();
   const side = compact ? 22 : 41;
   return (
-    <View style={{ width: compact ? '100%' : width, maxWidth: '100%', maxHeight: '100%', height: compact ? undefined : height, flexShrink: 1 }}>
+    <View style={{ width: compact ? '100%' : width, maxWidth: '100%', maxHeight: '100%', minHeight: compact ? undefined : height, flexShrink: 1 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingLeft: side, paddingRight: compact ? 14 : 26, paddingTop: compact ? 18 : 40, paddingBottom: compact ? 10 : 18 }}>
         <T heading={2} font="serif" bold size={compact ? 27 : 34} line={compact ? 34 : 42} style={{ flex: 1 }} numberOfLines={2}>
           {title}
@@ -23,6 +26,11 @@ export function Dialog({ title, onClose, width = 616, height, children, footer }
       <ScrollView style={{ flexGrow: 1, flexShrink: 1 }} contentContainerStyle={{ paddingHorizontal: side, paddingBottom: footer ? 14 : compact ? 24 : 34, paddingTop: 4 }} keyboardShouldPersistTaps="handled">
         {children}
       </ScrollView>
+      {problem ? (
+        <View style={{ paddingHorizontal: side }}>
+          <Problem>{problem}</Problem>
+        </View>
+      ) : null}
       {footer ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 14, paddingHorizontal: compact ? side : 32, paddingTop: 12, paddingBottom: compact ? 18 : 29 }}>{footer}</View>
       ) : null}
@@ -50,6 +58,7 @@ function Confirm({ title, body, action, danger, typed, onDone, run }: { title: s
       title={title}
       width={500}
       onClose={onDone}
+      problem={problem}
       footer={
         <>
           <Button label="Cancel" onPress={onDone} />
@@ -60,7 +69,6 @@ function Confirm({ title, body, action, danger, typed, onDone, run }: { title: s
         {body}
       </T>
       {typed ? <Input name={typed.label} placeholder={typed.label} value={text} onChangeText={setText} autoCapitalize="none" autoCorrect={false} box={{ marginTop: 18 }} /> : null}
-      <Problem>{problem}</Problem>
     </Dialog>
   );
 }
@@ -89,6 +97,7 @@ function Ask({ title, label, value, action, onDone, run, max }: { title: string;
       title={title}
       width={500}
       onClose={onDone}
+      problem={problem}
       footer={
         <>
           <Button label="Cancel" onPress={onDone} />
@@ -96,7 +105,6 @@ function Ask({ title, label, value, action, onDone, run, max }: { title: string;
         </>
       }>
       <Input name={label} value={text} onChangeText={setText} autoFocus selectTextOnFocus maxLength={max} returnKeyType="done" onSubmitEditing={go} />
-      <Problem>{problem}</Problem>
     </Dialog>
   );
 }

@@ -55,7 +55,7 @@ function choosePicture(editor: Editor, anchor: ViewInstance): void {
   if (!hasCamera) return addPicture(editor);
   openMenu(anchor, [
     { label: 'Choose a picture', icon: 'image', run: () => addPicture(editor) },
-    { label: 'Take a photo', icon: 'plus', run: () => void takePicture().then((p) => p && editor.addPicture(p)).catch(complain) },
+    { label: 'Take a photo', icon: 'camera', run: () => void takePicture().then((p) => p && editor.addPicture(p)).catch(complain) },
   ]);
 }
 

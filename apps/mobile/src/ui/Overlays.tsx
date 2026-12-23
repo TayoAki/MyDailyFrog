@@ -1,6 +1,6 @@
 import { colors } from '@frog/core';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, Pressable, View, type ViewInstance } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, type ViewInstance, type ViewStyle } from 'react-native';
 import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
 import { useInsets } from '@/lib/insets';
 import { useLayout } from '@/lib/layout';
@@ -10,6 +10,18 @@ import { Press } from './Press';
 import { T } from './Text';
 
 const web = Platform.OS === 'web';
+
+/**
+ * How a dialog comes up. Reanimated hides what it is about to show for a moment, and a browser does not
+ * give the keyboard to something hidden. A CSS animation does not have that problem.
+ */
+const RISE = web
+  ? {
+      style: matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? null
+        : StyleSheet.create({ rise: { animationDuration: '200ms', animationTimingFunction: 'ease-out', animationKeyframes: [{ from: { opacity: 0, transform: 'translateY(18px)' }, to: { opacity: 1, transform: 'translateY(0)' } }] } as unknown as ViewStyle }).rise,
+    }
+  : { entering: FadeInDown.duration(200) };
 const FILL = { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 } as const;
 
 /** Keeps the keyboard inside the topmost layer in a browser, and gives focus back afterwards. */
@@ -59,7 +71,7 @@ function DialogLayer({ layer, top }: { layer: Layer; top: boolean }) {
         <Pressable style={{ flex: 1 }} onPress={() => !layer.locked && close()} aria-label="Close" tabIndex={-1} />
       </Animated.View>
       <KeyboardAvoidingView behavior="padding" enabled={!web} pointerEvents="box-none" style={{ flex: 1, justifyContent: compact ? 'flex-end' : 'center', alignItems: 'center' }}>
-        <Animated.View entering={FadeInDown.duration(200)} exiting={FadeOut.duration(100)} pointerEvents="box-none" style={{ width: '100%', alignItems: 'center' }}>
+        <Animated.View entering={RISE.entering} exiting={FadeOut.duration(100)} pointerEvents="box-none" style={[{ width: '100%', alignItems: 'center' }, RISE.style]}>
           <View
             ref={box}
             tabIndex={-1}

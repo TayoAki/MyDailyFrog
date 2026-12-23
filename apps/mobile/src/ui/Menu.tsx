@@ -1,5 +1,6 @@
 import { colors } from '@frog/core';
-import { Platform, ScrollView, View, type ViewInstance } from 'react-native';
+import { useRef } from 'react';
+import { Platform, ScrollView, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import { Icon } from './Icon';
 import { openPopover, type Box, type MenuItem, type PopoverOptions } from './overlay';
 import { Press } from './Press';
@@ -43,8 +44,11 @@ function Row({ item, close }: { item: Exclude<MenuItem, 'divider' | { heading: s
 }
 
 export function Menu({ items, close }: { items: MenuItem[]; close: () => void }) {
+  const list = useRef<ScrollViewInstance>(null);
+  // Long menus, such as the hours of a day, open where the chosen one is.
+  const at = useRef<number | null>(items.length > 9 ? null : 0);
   return (
-    <ScrollView role="menu" bounces={false} contentContainerStyle={{ padding: 6 }} keyboardShouldPersistTaps="handled">
+    <ScrollView ref={list} role="menu" bounces={false} contentContainerStyle={{ padding: 6 }} keyboardShouldPersistTaps="handled">
       {items.map((item, i) =>
         item === 'divider' ? (
           <View key={i} style={{ height: 1, marginVertical: 6, marginHorizontal: 8, backgroundColor: '#e3e9e1' }} />
@@ -55,7 +59,15 @@ export function Menu({ items, close }: { items: MenuItem[]; close: () => void })
             </T>
           </View>
         ) : (
-          <Row key={i} item={item} close={close} />
+          <View
+            key={i}
+            onLayout={(e) => {
+              if (!item.checked || at.current !== null) return;
+              at.current = e.nativeEvent.layout.y;
+              list.current?.scrollTo({ y: Math.max(0, at.current - 90), animated: false });
+            }}>
+            <Row item={item} close={close} />
+          </View>
         ),
       )}
     </ScrollView>

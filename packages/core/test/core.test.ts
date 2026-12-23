@@ -40,6 +40,7 @@ import {
   type TextElement,
   textRuns,
   timeAgo,
+  whenLabel,
   type Timing,
   timingLabel,
   wrap,
@@ -291,6 +292,9 @@ describe('time', () => {
     assert.equal(timeAgo(now - 2 * 3_600_000, now), '2h ago');
     assert.equal(timeAgo(now - 20 * 3_600_000, now), 'Yesterday');
     assert.equal(timeAgo(new Date(2026, 11, 12).getTime(), now), 'Dec 12');
+    assert.equal(whenLabel(new Date(2026, 11, 21, 9).getTime(), new Date(2026, 11, 21, 23, 59).getTime()), 'Today at 9:00 AM');
+    assert.equal(whenLabel(new Date(2026, 11, 22, 0, 5).getTime(), new Date(2026, 11, 21, 23, 59).getTime()), 'Tomorrow at 12:05 AM');
+    assert.equal(whenLabel(new Date(2026, 11, 28, 17, 30).getTime(), new Date(2026, 11, 21, 8).getTime()), 'Mon, Dec 28 at 5:30 PM');
     assert.equal(clock(134), '02:14');
   });
 });

@@ -23,6 +23,14 @@ export function timeAgo(then: number, now = Date.now()): string {
   return d.getFullYear() === new Date(now).getFullYear() ? date : `${date}, ${d.getFullYear()}`;
 }
 
+/** "Today at 9:00 AM", "Tomorrow at 9:00 AM", "Mon, Dec 28 at 9:00 AM", on the clock of this device. */
+export function whenLabel(at: number, now = Date.now()): string {
+  const d = new Date(at);
+  const days = Math.round((startOfDay(at) - startOfDay(now)) / DAY);
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${DAY_NAMES[d.getDay()]}, ${MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
+  return `${day} at ${clockLabel(d.getHours() * 60 + d.getMinutes())}`;
+}
+
 export function greeting(now = new Date()): string {
   const h = now.getHours();
   if (h >= 5 && h < 12) return 'Good morning';
@@ -55,7 +63,7 @@ export interface Timing {
   date?: string;
 }
 
-const LONG_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+export const LONG_DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 
 export function clockLabel(minute: number): string {
   const h = Math.floor(minute / 60);

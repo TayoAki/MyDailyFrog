@@ -175,6 +175,18 @@ describe('asking Pip', () => {
 });
 
 describe('scheduled work', () => {
+  it('needs the notebook on the shelf, so Pip can still open it later', async () => {
+    const friend = await h.signIn('friend@example.com');
+    const { token: link } = (await h.call('PUT', `/api/notebooks/${nb.id}/link`, { token, json: { access: 'edit' } })).body.link;
+    const plan = () => h.call('POST', `/api/notebooks/${nb.id}/schedules`, { token: friend, link, json: { task: 'Find frog news', timing: { repeat: 'daily', weekday: 1, monthday: 1, minute: 540, timezone: 'UTC' }, pageId: null, notify: false } });
+    const early = await plan();
+    assert.deepEqual([early.status, early.body.error.code], [409, 'not_joined']);
+    assert.equal((await h.call('POST', `/api/links/${link}/join`, { token: friend })).status, 200);
+    const { body } = await plan();
+    assert.equal(body.schedule.task, 'Find frog news');
+    await h.call('DELETE', `/api/schedules/${body.schedule.id}`, { token: friend });
+  });
+
   const timing = { repeat: 'daily', weekday: 1, monthday: 1, minute: 540, timezone: 'Europe/Sofia' };
   const add = async (over: object = {}): Promise<Schedule> => (await h.call('POST', `/api/notebooks/${nb.id}/schedules`, { token, json: { task: 'Find frog news', timing, pageId: null, notify: true, ...over } })).body.schedule;
   const row = (id: string) => h.services.db.get('SELECT * FROM schedules WHERE id = ?', id) as Parameters<typeof h.scheduler.run>[0];

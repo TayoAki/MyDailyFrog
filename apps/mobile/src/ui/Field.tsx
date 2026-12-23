@@ -1,10 +1,12 @@
 import { colors } from '@frog/core';
 import { useState, type ReactNode, type Ref } from 'react';
-import { Platform, TextInput, View, type StyleProp, type TextInputInstance, type TextInputProps, type ViewInstance, type ViewStyle } from 'react-native';
+import { Platform, TextInput, View, type StyleProp, type TextInputInstance, type TextInputProps, type TextStyle, type ViewInstance, type ViewStyle } from 'react-native';
 import { family } from '@/lib/family';
 import { Icon, type IconName } from './Icon';
 import { Press } from './Press';
 import { T } from './Text';
+
+const web = Platform.OS === 'web';
 
 export function Label({ children, htmlFor, style }: { children: ReactNode; htmlFor?: string; style?: StyleProp<ViewStyle> }) {
   return (
@@ -35,12 +37,38 @@ export interface InputProps extends TextInputProps {
   after?: ReactNode;
   box?: StyleProp<ViewStyle>;
   invalid?: boolean;
+  /** Has several lines and gets taller with them, up to this height. */
+  grow?: number;
   ref?: Ref<TextInputInstance>;
 }
 
+const FILL = { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 } as const;
+
 /** Phones zoom in on inputs with small text, so it is never below 16. */
-export function Input({ name, icon, after, box, invalid, style, multiline, onFocus, onBlur, ...rest }: InputProps) {
+export function Input({ name, icon, after, box, invalid, style, grow, multiline = grow !== undefined, onFocus, onBlur, ...rest }: InputProps) {
   const [focused, setFocused] = useState(false);
+  const look: StyleProp<TextStyle> = [
+    { minHeight: 46, paddingHorizontal: icon ? 10 : 16, paddingVertical: multiline ? 11.5 : 0, fontFamily: family('sans'), fontSize: 16, lineHeight: multiline ? 23 : undefined, color: colors.ink },
+    style,
+  ];
+  const field = (
+    <TextInput
+      aria-label={name}
+      placeholderTextColor="#7d8d84"
+      maxFontSizeMultiplier={1.25}
+      {...rest}
+      multiline={multiline}
+      onFocus={(e) => {
+        setFocused(true);
+        onFocus?.(e);
+      }}
+      onBlur={(e) => {
+        setFocused(false);
+        onBlur?.(e);
+      }}
+      style={[{ flex: 1, minWidth: 0, textAlignVertical: multiline && !grow ? 'top' : 'center', outlineWidth: 0, maxHeight: grow }, look, grow && web ? FILL : null]}
+    />
+  );
   return (
     <View
       style={[
@@ -61,50 +89,31 @@ export function Input({ name, icon, after, box, invalid, style, multiline, onFoc
           <Icon name={icon} size={20} color={colors.muted} />
         </View>
       ) : null}
-      <TextInput
-        aria-label={name}
-        placeholderTextColor="#7d8d84"
-        maxFontSizeMultiplier={1.25}
-        {...rest}
-        multiline={multiline}
-        onFocus={(e) => {
-          setFocused(true);
-          onFocus?.(e);
-        }}
-        onBlur={(e) => {
-          setFocused(false);
-          onBlur?.(e);
-        }}
-        style={[
-          {
-            flex: 1,
-            minWidth: 0,
-            minHeight: 46,
-            paddingHorizontal: icon ? 10 : 16,
-            paddingVertical: multiline ? 12 : 0,
-            fontFamily: family('sans'),
-            fontSize: 16,
-            lineHeight: multiline ? 23 : undefined,
-            color: colors.ink,
-            textAlignVertical: multiline ? 'top' : 'center',
-            outlineWidth: 0,
-          },
-          style,
-        ]}
-      />
+      {grow && web ? (
+        // A text field in a browser keeps its height. The same words behind it make the room.
+        <View style={{ flex: 1, minWidth: 0, maxHeight: grow }}>
+          <T aria-hidden selectable={false} style={[look, { opacity: 0 }]}>
+            {`${rest.value ?? ''}\u200b`}
+          </T>
+          {field}
+        </View>
+      ) : (
+        field
+      )}
       {after}
     </View>
   );
 }
 
-/** Looks like a field, opens a menu. */
-export function Select({ name, value, onOpen, icon, height = 48, style, disabled }: { name: string; value: string; onOpen: (anchor: ViewInstance) => void; icon?: IconName; height?: number; style?: StyleProp<ViewStyle>; disabled?: boolean }) {
+/** Looks like a field, opens a menu. With `expanded` it opens something below itself instead. */
+export function Select({ name, value, onOpen, icon, height = 48, style, disabled, expanded }: { name: string; value: string; onOpen: (anchor: ViewInstance) => void; icon?: IconName; height?: number; style?: StyleProp<ViewStyle>; disabled?: boolean; expanded?: boolean }) {
   const [node, setNode] = useState<ViewInstance | null>(null);
   return (
     <Press
       ref={setNode}
       aria-label={`${name}: ${value}`}
-      aria-haspopup={Platform.OS === 'web' ? 'menu' : undefined}
+      aria-haspopup={web && expanded === undefined ? 'menu' : undefined}
+      aria-expanded={expanded}
       disabled={disabled}
       onPress={() => node && onOpen(node)}
       hover={{ backgroundColor: '#f7faf5' }}
@@ -113,7 +122,7 @@ export function Select({ name, value, onOpen, icon, height = 48, style, disabled
       <T numberOfLines={1} selectable={false} style={{ flex: 1 }}>
         {value}
       </T>
-      <Icon name="down" size={20} />
+      <Icon name={expanded ? 'up' : 'down'} size={20} />
     </Press>
   );
 }
@@ -127,6 +136,15 @@ export function Check({ label, value, onChange, disabled }: { label: string; val
       <T selectable={false} style={{ flexShrink: 1 }}>
         {label}
       </T>
+    </Press>
+  );
+}
+
+/** Turns something on or off straight away. */
+export function Toggle({ name, value, onChange, disabled }: { name: string; value: boolean; onChange: (value: boolean) => void; disabled?: boolean }) {
+  return (
+    <Press role="switch" aria-checked={value} tip={name} disabled={disabled} hitSlop={8} onPress={() => onChange(!value)} style={{ width: 46, height: 28, borderRadius: 14, padding: 3, backgroundColor: value ? colors.primary : '#b9c6bd', alignItems: value ? 'flex-end' : 'flex-start' }}>
+      <View style={{ width: 22, height: 22, borderRadius: 11, backgroundColor: colors.white }} />
     </Press>
   );
 }

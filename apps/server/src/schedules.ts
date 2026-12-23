@@ -171,6 +171,9 @@ export function scheduleRoutes(s: Services, scheduler: Scheduler): Hono<AppEnv> 
     const { user } = signedIn(c);
     const nid = c.req.param('id');
     s.store.need(nid, c.get('caller'), 'editor');
+    // It runs later, without the link somebody may have come with.
+    const role = s.store.role(nid, { user, link: null });
+    if (role !== 'owner' && role !== 'editor') throw new Refusal(409, 'Add this notebook to your shelf first, so Pip can still open it later.', 'not_joined');
     if (!s.pip.ready) throw new Refusal(503, 'Pip is not set up on this server yet. Its owner needs to add an AI key.', 'no_pip');
     const data = await readJson(c, body);
     if (s.db.get<{ n: number }>('SELECT COUNT(*) AS n FROM schedules WHERE user_id = ? AND enabled = 1', user.id)!.n >= MAX_SCHEDULES) {

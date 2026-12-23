@@ -3,6 +3,7 @@ import { Dimensions } from 'react-native';
 import { readNotifications, useLibrary } from '@/data/library';
 import { useSession } from '@/data/session';
 import { leaveAccount } from '@/dialogs/account';
+import { openSchedules } from '@/dialogs/Schedule';
 import { openSettings } from '@/dialogs/Settings';
 import { openMenu } from '@/ui/Menu';
 import { openPopover } from '@/ui/overlay';
@@ -23,6 +24,7 @@ export function openAccountMenu(anchor: ViewInstance): void {
         hint: unread ? `${unread} new` : undefined,
         run: () => void openPopover(anchor, (close) => <News close={close} />, { align: 'end', width: Math.min(360, Dimensions.get('window').width - 20), onClose: () => void readNotifications() }),
       },
+      { label: 'Scheduled tasks', icon: 'calendar', run: openSchedules },
       { label: 'Settings', icon: 'settings', run: openSettings },
       'divider',
       { label: 'Sign out', icon: 'signOut', run: () => void leaveAccount() },
