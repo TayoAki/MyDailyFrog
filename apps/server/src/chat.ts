@@ -3,12 +3,14 @@ import { byOrder, newId, pagePrims, pageName, type ChatEvent, type ChatMessage, 
 import { Hono } from 'hono';
 import { stream } from 'hono/streaming';
 import { z } from 'zod';
-import { signedIn, type AppEnv, type Services } from './context';
+import { signedIn, type AppEnv, type Ctx, type Services } from './context';
 import { notFound, readJson, Refusal } from './http';
 import { addUsage, usedToday } from './limits';
 import type { Content as Part, Turn } from './pip';
+import { nowOnServer, nowWords, planDraftWords, plannerWords } from './planner';
 import { pageSize, readPicture, toPng } from './render';
 import * as schema from './schemas';
+import type { FilePlace } from './store';
 
 const HISTORY = 16;
 const MAX_WORDS = 60_000;
@@ -79,11 +81,11 @@ export async function pageContext(s: Services, notebookId: string, pageId: strin
   return parts;
 }
 
-async function attachmentParts(s: Services, notebookId: string, message: ChatMessage): Promise<Part[]> {
+async function attachmentParts(s: Services, place: FilePlace, message: ChatMessage): Promise<Part[]> {
   const parts: Part[] = [];
   for (const a of message.attachments) {
-    const f = s.store.file(a.id);
-    if (!f || f.notebook_id !== notebookId) continue;
+    const f = s.store.fileIn(place, a.id);
+    if (!f) continue;
     const data = (await fs.readFile(s.store.filePath(f.id))).toString('base64');
     if (f.mime === 'application/pdf') parts.push({ type: 'document', title: a.name, source: { type: 'base64', media_type: 'application/pdf', data } });
     else parts.push({ type: 'image', source: { type: 'base64', media_type: f.mime as 'image/png', data } });
@@ -91,43 +93,58 @@ async function attachmentParts(s: Services, notebookId: string, message: ChatMes
   return parts;
 }
 
+/** What Pip offered with an answer, and what became of it. */
+function offerWords(m: ChatMessage): string {
+  const about = (where: string, words: string, taken: boolean) => `\n\n[You offered this for ${where}, and they ${taken ? 'added it' : 'have not added it'}:\n${cut(words, 4000)}]`;
+  return (m.draft ? about('the page', draftWords(m.draft), m.added) : '') + (m.plan ? about('the planner', planDraftWords(m.plan), m.planned) : '');
+}
+
+/** Conversations with Pip: one for each notebook, and one for the planner. */
 export function chatRoutes(s: Services): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
+  /** Without a notebook, a path is about the planner. */
+  const at = (path: string) => [`/notebooks/:id${path}`, `/plan${path}`];
+  const notebookOf = (c: Ctx): string | null => c.req.param('id') ?? null;
 
-  const messages = (notebookId: string, userId: string, limit: number) =>
+  const messages = (notebookId: string | null, userId: string, limit: number) =>
     s.db
-      .all<{ data: string }>('SELECT data FROM messages WHERE notebook_id = ? AND user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?', notebookId, userId, limit)
-      .map((r) => JSON.parse(r.data) as ChatMessage)
+      .all<{ data: string }>('SELECT data FROM messages WHERE user_id = ? AND notebook_id IS ? ORDER BY created_at DESC, rowid DESC LIMIT ?', userId, notebookId, limit)
+      .map((r): ChatMessage => ({ plan: null, planned: false, ...JSON.parse(r.data) }))
       .reverse();
 
-  const save = (notebookId: string, userId: string, m: ChatMessage) =>
+  const save = (notebookId: string | null, userId: string, m: ChatMessage) =>
     s.db.run('INSERT INTO messages (id, notebook_id, user_id, data, created_at) VALUES (?, ?, ?, ?, ?)', m.id, notebookId, userId, JSON.stringify(m), m.createdAt);
 
-  app.get('/notebooks/:id/chat', (c) => {
+  app.on('GET', at('/chat'), (c) => {
     const { user } = signedIn(c);
-    s.store.need(c.req.param('id'), c.get('caller'), 'viewer');
-    return c.json({ messages: messages(c.req.param('id'), user.id, 100) });
+    const nid = notebookOf(c);
+    if (nid) s.store.need(nid, c.get('caller'), 'viewer');
+    return c.json({ messages: messages(nid, user.id, 100) });
   });
 
-  app.delete('/notebooks/:id/chat', (c) => {
+  app.on('DELETE', at('/chat'), (c) => {
     const { user } = signedIn(c);
-    s.db.run('DELETE FROM messages WHERE notebook_id = ? AND user_id = ?', c.req.param('id'), user.id);
+    const nid = notebookOf(c);
+    s.db.run('DELETE FROM messages WHERE user_id = ? AND notebook_id IS ?', user.id, nid);
+    if (!nid) s.store.dropPlannerFiles(user);
     return c.json({ ok: true });
   });
 
-  /** Remembers that a draft was put on a page, so Pip knows too. */
-  app.post('/notebooks/:id/chat/:message/added', (c) => {
+  /** Remembers that a draft was put on a page, or a plan in the planner, so Pip knows too. */
+  app.on('POST', at('/chat/:message/:what{added|planned}'), (c) => {
     const { user } = signedIn(c);
-    const row = s.db.get<{ data: string }>('SELECT data FROM messages WHERE id = ? AND notebook_id = ? AND user_id = ?', c.req.param('message'), c.req.param('id'), user.id);
+    const id = c.req.param('message')!;
+    const row = s.db.get<{ data: string }>('SELECT data FROM messages WHERE id = ? AND user_id = ? AND notebook_id IS ?', id, user.id, notebookOf(c));
     if (!row) throw notFound('That message');
-    s.db.run('UPDATE messages SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(row.data), added: true }), c.req.param('message'));
+    s.db.run('UPDATE messages SET data = ? WHERE id = ?', JSON.stringify({ ...JSON.parse(row.data), [c.req.param('what')!]: true }), id);
     return c.json({ ok: true });
   });
 
-  app.post('/notebooks/:id/chat', async (c) => {
+  app.on('POST', at('/chat'), async (c) => {
     const { user } = signedIn(c);
-    const nid = c.req.param('id');
-    s.store.need(nid, c.get('caller'), 'viewer');
+    const nid = notebookOf(c);
+    if (nid) s.store.need(nid, c.get('caller'), 'viewer');
+    const place: FilePlace = nid ? { notebookId: nid } : { userId: user.id };
     const input = await readJson(
       c,
       z.object({
@@ -135,6 +152,7 @@ export function chatRoutes(s: Services): Hono<AppEnv> {
         mode: z.enum(['ask', 'research']),
         pageId: schema.id.nullable(),
         attachments: z.array(z.object({ id: schema.id, name: z.string().trim().min(1).max(200), kind: z.enum(['pdf', 'image']) })).max(5),
+        now: schema.localTime.optional(),
       }),
     );
     if (!s.pip.ready) throw new Refusal(503, 'Pip is not set up on this server yet. Its owner needs to add an AI key.', 'no_pip');
@@ -152,6 +170,8 @@ export function chatRoutes(s: Services): Hono<AppEnv> {
       attachments: input.attachments,
       draft: null,
       added: false,
+      plan: null,
+      planned: false,
       sources: [],
       createdAt: Date.now(),
     };
@@ -161,15 +181,23 @@ export function chatRoutes(s: Services): Hono<AppEnv> {
     const withFiles = new Set(past.filter((m) => m.attachments.length).slice(-2).map((m) => m.id));
     const turns: Turn[] = [];
     for (const m of past) {
-      const content: Part[] = withFiles.has(m.id) ? await attachmentParts(s, nid, m) : [];
-      const offered = m.draft ? `\n\n[You offered this for the page, and they ${m.added ? 'added it' : 'have not added it'}:\n${cut(draftWords(m.draft), 2500)}]` : '';
-      content.push({ type: 'text', text: m.text + offered });
+      const content: Part[] = withFiles.has(m.id) ? await attachmentParts(s, place, m) : [];
+      content.push({ type: 'text', text: m.text + offerWords(m) });
       turns.push({ role: m.role === 'user' ? 'user' : 'assistant', content });
     }
     while (turns[0]?.role === 'assistant') turns.shift();
+
+    const now = input.now ?? nowOnServer();
+    const task = nid ? input.mode : 'plan';
+    const planner = task === 'research' ? { text: nowWords(now), known: [] } : plannerWords(s.planner.items(user), now, nid ? 7 : 28);
     turns.push({
       role: 'user',
-      content: [...(await attachmentParts(s, nid, question)), ...(await pageContext(s, nid, input.pageId)), { type: 'text', text: input.text }],
+      content: [
+        ...(await attachmentParts(s, place, question)),
+        ...(nid ? await pageContext(s, nid, input.pageId) : []),
+        { type: 'text', text: planner.text },
+        { type: 'text', text: input.text },
+      ],
     });
 
     c.header('Content-Type', 'application/x-ndjson; charset=utf-8');
@@ -185,8 +213,9 @@ export function chatRoutes(s: Services): Hono<AppEnv> {
       send({ type: 'question', message: question });
       send({ type: 'status', status: 'reading' });
       try {
-        const reply = await s.pip.reply(input.mode, turns, {
+        const reply = await s.pip.reply(task, turns, {
           signal: abort.signal,
+          known: planner.known,
           progress: {
             text: (text) => send({ type: 'text', text }),
             restart: () => send({ type: 'restart' }),

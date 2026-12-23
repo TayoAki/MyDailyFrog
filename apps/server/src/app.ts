@@ -13,6 +13,7 @@ import type { AppEnv, Services } from './context';
 import { exportRoutes } from './export';
 import { Refusal } from './http';
 import { fileRoutes, notebookRoutes } from './notebooks';
+import { plannerRoutes } from './planner';
 import { scheduleRoutes, type Scheduler } from './schedules';
 import { voiceRoutes } from './voice';
 
@@ -58,6 +59,7 @@ export function createApp(s: Services, scheduler: Scheduler): Hono<AppEnv> {
   });
   api.route('/', authRoutes(s));
   api.route('/', notebookRoutes(s));
+  api.route('/', plannerRoutes(s));
   api.route('/', chatRoutes(s));
   api.route('/', voiceRoutes(s));
   api.route('/', scheduleRoutes(s, scheduler));

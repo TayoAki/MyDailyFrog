@@ -6,6 +6,7 @@ import type { RateLimiter } from './limits';
 import type { Live } from './live';
 import type { Mailer } from './mail';
 import type { Pip } from './pip';
+import type { Planner } from './planner';
 import type { Caller, Store, User } from './store';
 import type { Transcriber } from './voice';
 
@@ -13,6 +14,7 @@ export interface Services {
   env: Env;
   db: Db;
   store: Store;
+  planner: Planner;
   live: Live;
   mailer: Mailer;
   limiter: RateLimiter;

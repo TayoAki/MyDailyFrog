@@ -167,6 +167,47 @@ const MIGRATIONS = [
     PRIMARY KEY (user_id, day, kind)
   ) STRICT;
   `,
+  `
+  ALTER TABLE users ADD COLUMN plan_rev INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE users ADD COLUMN plan_notebook TEXT;
+
+  CREATE TABLE plan_items (
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    id TEXT NOT NULL,
+    data TEXT,
+    updated_at INTEGER NOT NULL,
+    rev INTEGER NOT NULL,
+    PRIMARY KEY (user_id, id)
+  ) STRICT;
+  CREATE INDEX plan_items_rev ON plan_items(user_id, rev);
+
+  -- Messages and files without a notebook belong to the planner.
+  CREATE TABLE messages_2 (
+    id TEXT PRIMARY KEY,
+    notebook_id TEXT REFERENCES notebooks(id) ON DELETE CASCADE,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    data TEXT NOT NULL,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO messages_2 (id, notebook_id, user_id, data, created_at) SELECT id, notebook_id, user_id, data, created_at FROM messages ORDER BY rowid;
+  DROP TABLE messages;
+  ALTER TABLE messages_2 RENAME TO messages;
+  CREATE INDEX messages_chat ON messages(user_id, notebook_id, created_at);
+
+  CREATE TABLE files_2 (
+    id TEXT PRIMARY KEY,
+    notebook_id TEXT REFERENCES notebooks(id) ON DELETE CASCADE,
+    user_id TEXT REFERENCES users(id) ON DELETE CASCADE,
+    mime TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    created_at INTEGER NOT NULL
+  ) STRICT;
+  INSERT INTO files_2 (id, notebook_id, mime, size, created_at) SELECT id, notebook_id, mime, size, created_at FROM files;
+  DROP TABLE files;
+  ALTER TABLE files_2 RENAME TO files;
+  CREATE INDEX files_notebook ON files(notebook_id);
+  CREATE INDEX files_planner ON files(user_id) WHERE user_id IS NOT NULL;
+  `,
 ];
 
 type Row = Record<string, unknown>;

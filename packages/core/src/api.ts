@@ -1,4 +1,5 @@
 import type { Draft } from './draft';
+import type { Day, PlanDraft } from './plan';
 import type { Timing } from './time';
 import type { Id, LinkAccess, NotebookSummary, Page, PageElement, Role } from './types';
 
@@ -88,14 +89,26 @@ export interface ChatMessage {
   draft: Draft | null;
   /** The draft has been put on a page. */
   added: boolean;
+  /** Something for the planner. */
+  plan: PlanDraft | null;
+  /** The plan has been put in the planner. */
+  planned: boolean;
   sources: Source[];
   createdAt: number;
+}
+
+/** What the clock and the calendar of somebody show. Pip needs it to know what "tomorrow" is. */
+export interface LocalTime {
+  day: Day;
+  /** Minutes after midnight. */
+  minute: number;
+  timezone: string;
 }
 
 /** One line of a streamed answer. */
 export type ChatEvent =
   | { type: 'question'; message: ChatMessage }
-  | { type: 'status'; status: 'reading' | 'searching' | 'drawing'; detail?: string }
+  | { type: 'status'; status: 'reading' | 'searching' | 'drawing' | 'planning'; detail?: string }
   | { type: 'text'; text: string }
   /** Pip is starting this answer again. Forget the text so far. */
   | { type: 'restart' }
@@ -152,6 +165,8 @@ export type LiveEvent =
   | { type: 'notebook'; id: Id; rev: number }
   /** The caller's list of notebooks changed. */
   | { type: 'shelf' }
+  /** The caller's planner changed. */
+  | { type: 'plan'; rev: number }
   | { type: 'notification'; id: Id; title: string; body: string; notebookId: Id | null; pageId: Id | null }
   /** What the caller may do in an open notebook can be different now. Ask again, although the revision is the same. */
   | { type: 'access'; id: Id }

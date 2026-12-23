@@ -1,23 +1,24 @@
 import Anthropic from '@anthropic-ai/sdk';
-import type { Draft, DraftBlock, Source } from '@frog/core';
+import { weekdayOf, type Draft, type DraftBlock, type PlanDraft, type PlanItem, type Source } from '@frog/core';
 import type { Env } from './env';
 import { Refusal } from './http';
-import { PIP, proposal, proposeTool, RESEARCH, SCHEDULED, WEB_WHEN_ASKED, type Proposal } from './prompts';
+import { PIP, PLANNER, PLANNING, planProposal, proposal, proposePlanTool, proposeTool, RESEARCH, SCHEDULED, WEB_WHEN_ASKED, weekdayNumber, type PlanProposal, type Proposal } from './prompts';
 
 export type Content = Anthropic.Beta.Messages.BetaContentBlockParam;
 export type Turn = Anthropic.Beta.Messages.BetaMessageParam;
-export type Task = 'ask' | 'research' | 'scheduled';
+export type Task = 'ask' | 'research' | 'scheduled' | 'plan';
 
 export interface Reply {
   text: string;
   draft: Draft | null;
+  plan: PlanDraft | null;
   sources: Source[];
 }
 
 export interface Progress {
   text(delta: string): void;
   restart(): void;
-  status(status: 'reading' | 'searching' | 'drawing', detail?: string): void;
+  status(status: 'reading' | 'searching' | 'drawing' | 'planning', detail?: string): void;
 }
 
 const quiet: Progress = { text() {}, restart() {}, status() {} };
@@ -56,6 +57,40 @@ function toDraft(p: Proposal, found: Map<string, Source>): Draft {
   return { title: p.title, placement: p.placement, blocks };
 }
 
+/** Turns numbers back into the things they stand for, and leaves one frog for each day. */
+export function toPlan(p: PlanProposal, known: PlanItem[]): PlanDraft {
+  const frogs = new Set<string>();
+  return {
+    title: p.title.trim(),
+    items: p.items.map((t) => {
+      const date = t.date === 'someday' ? null : t.date;
+      const frog = Boolean(t.frog && date && !frogs.has(date));
+      if (frog) frogs.add(date!);
+      const [h, m] = (t.time ?? '').split(':').map(Number);
+      const { every, gap = 1, days = [], until = null } = t.repeat ?? {};
+      return {
+        id: (t.number && known[t.number - 1]?.id) || null,
+        title: t.title.replace(/\s+/g, ' ').trim(),
+        note: t.note?.trim() ?? '',
+        date,
+        minute: date && t.time ? h! * 60 + m! : null,
+        length: t.minutes ?? null,
+        repeat: date && every ? { every, gap, days: every === 'week' ? [...new Set(days.length ? days.map(weekdayNumber) : [weekdayOf(date)])] : [], until } : null,
+        check: t.kind === 'todo' || frog,
+        frog,
+      };
+    }),
+  };
+}
+
+const SYSTEM: Record<Task, string> = {
+  ask: `${PLANNER}\n\n${WEB_WHEN_ASKED}`,
+  plan: `${PLANNER}\n\n${PLANNING}\n\n${WEB_WHEN_ASKED}`,
+  research: RESEARCH,
+  scheduled: SCHEDULED,
+};
+const OFFERS = { ask: [proposeTool, proposePlanTool], plan: [proposePlanTool], research: [], scheduled: [proposeTool] };
+
 export class Pip {
   private client: Anthropic | null;
   private model: string;
@@ -74,7 +109,8 @@ export class Pip {
     return this.client !== null;
   }
 
-  async reply(task: Task, turns: Turn[], options: { progress?: Progress; signal?: AbortSignal } = {}): Promise<Reply> {
+  /** `known` are the things in the planner that the last turn gave a number. */
+  async reply(task: Task, turns: Turn[], options: { progress?: Progress; signal?: AbortSignal; known?: PlanItem[] } = {}): Promise<Reply> {
     const client = this.client;
     if (!client) throw new Refusal(503, 'Pip is not set up on this server yet. Its owner needs to add an AI key.', 'no_pip');
     const progress = options.progress ?? quiet;
@@ -84,8 +120,7 @@ export class Pip {
     let said = '';
     let tries = 0;
 
-    const tools: Anthropic.Beta.Messages.BetaToolUnion[] = [{ type: 'web_search_20260318', name: 'web_search', max_uses: task === 'ask' ? 3 : 6 }];
-    if (task !== 'research') tools.unshift(proposeTool);
+    const tools: Anthropic.Beta.Messages.BetaToolUnion[] = [...OFFERS[task], { type: 'web_search_20260318', name: 'web_search', max_uses: task === 'ask' || task === 'plan' ? 3 : 6 }];
 
     try {
       for (let round = 0; round < MAX_ROUNDS; round++) {
@@ -99,7 +134,7 @@ export class Pip {
             fallbacks: this.direct ? 'default' : [{ model: 'anthropic/claude-opus-4.8' }],
             system: [
               { type: 'text', text: PIP },
-              { type: 'text', text: task === 'ask' ? WEB_WHEN_ASKED : task === 'research' ? RESEARCH : SCHEDULED, cache_control: { type: 'ephemeral' } },
+              { type: 'text', text: SYSTEM[task], cache_control: { type: 'ephemeral' } },
             ],
             tools,
             messages,
@@ -108,10 +143,14 @@ export class Pip {
         );
 
         let shown = 0;
+        let told = false;
         stream.on('streamEvent', (event) => {
           if (event.type !== 'content_block_start') return;
           if (event.content_block.type === 'server_tool_use') progress.status('searching');
-          if (event.content_block.type === 'tool_use') progress.status('drawing');
+          if (event.content_block.type === 'tool_use') {
+            shown = 0;
+            progress.status(event.content_block.name === proposePlanTool.name ? 'planning' : 'drawing');
+          }
         });
         stream.on('contentBlock', (block) => {
           const query = block.type === 'server_tool_use' ? (block.input as { query?: unknown }).query : null;
@@ -125,8 +164,9 @@ export class Pip {
         stream.on('inputJson', (_part, snapshot) => {
           const message = (snapshot as { message?: unknown } | undefined)?.message;
           if (typeof message === 'string' && message.length > shown) {
-            progress.text((shown === 0 && said ? '\n\n' : '') + message.slice(shown));
+            progress.text((shown === 0 && (said || told) ? '\n\n' : '') + message.slice(shown));
             shown = message.length;
+            told = true;
           }
         });
 
@@ -160,25 +200,30 @@ export class Pip {
           continue;
         }
         if (answer.stop_reason === 'tool_use') {
-          const call = answer.content.findLast((b) => b.type === 'tool_use');
-          const checked = proposal.safeParse(call?.input);
-          if (checked.success) {
-            const draft = toDraft(checked.data, found);
-            for (const b of draft.blocks) if (b.type === 'source') cited.set(b.url, found.get(b.url)!);
-            const text = [said.trim(), checked.data.message.trim()].filter(Boolean).join('\n\n');
-            return { text, draft: draft.blocks.length ? draft : null, sources: [...cited.values()] };
+          const offer: Reply = { text: said.trim(), draft: null, plan: null, sources: [] };
+          const results = answer.content.flatMap((b) => {
+            if (b.type !== 'tool_use') return [];
+            const checked = b.name === proposePlanTool.name ? planProposal.safeParse(b.input) : proposal.safeParse(b.input);
+            let content = `The input was fine. Call ${b.name} again with the same input, together with the other one.`;
+            if (checked.success) {
+              if ('items' in checked.data) offer.plan = toPlan(checked.data, options.known ?? []);
+              else offer.draft = toDraft(checked.data, found);
+              offer.text = [offer.text, checked.data.message.trim()].filter(Boolean).join('\n\n');
+            } else {
+              const issue = checked.error.issues[0]!;
+              content = `The input was not valid at ${issue.path.join('.') || 'the top'}: ${issue.message}. Call ${b.name} again with the whole input.`;
+            }
+            return [{ fine: checked.success, name: b.name, result: { type: 'tool_result' as const, tool_use_id: b.id, is_error: true, content } }];
+          });
+          if (results.length && results.every((r) => r.fine)) {
+            for (const b of offer.draft?.blocks ?? []) if (b.type === 'source') cited.set(b.url, found.get(b.url)!);
+            return { ...offer, draft: offer.draft?.blocks.length ? offer.draft : null, sources: [...cited.values()] };
           }
-          if (!call || ++tries > 2) throw new Refusal(502, 'Pip could not finish that drawing. Try asking for something simpler.', 'pip_failed');
-          const issue = checked.error.issues[0]!;
-          messages.push(
-            { role: 'assistant', content: answer.content as Content[] },
-            {
-              role: 'user',
-              content: answer.content
-                .filter((b) => b.type === 'tool_use')
-                .map((b) => ({ type: 'tool_result' as const, tool_use_id: b.id, is_error: true, content: `The input was not valid at ${issue.path.join('.') || 'the top'}: ${issue.message}. Call propose_page again with the whole input.` })),
-            },
-          );
+          if (!results.length || ++tries > 2) {
+            const plan = results.some((r) => r.name === proposePlanTool.name);
+            throw new Refusal(502, plan ? 'Pip could not finish that plan. Try asking for something smaller.' : 'Pip could not finish that drawing. Try asking for something simpler.', 'pip_failed');
+          }
+          messages.push({ role: 'assistant', content: answer.content as Content[] }, { role: 'user', content: results.map((r) => r.result) });
           said = '';
           progress.restart();
           continue;
@@ -187,7 +232,7 @@ export class Pip {
           throw new Refusal(502, 'That answer got too long. Try asking for a smaller piece.', 'pip_too_long');
         }
         if (!said.trim()) throw new Refusal(502, 'Pip had nothing to say. Try asking in a different way.', 'pip_failed');
-        return { text: said.trim(), draft: null, sources: [...cited.values()] };
+        return { text: said.trim(), draft: null, plan: null, sources: [...cited.values()] };
       }
       throw new Refusal(502, 'That took too many steps. Try asking for a smaller piece.', 'pip_failed');
     } catch (error) {

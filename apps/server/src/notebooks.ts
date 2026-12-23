@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import { Readable } from 'node:stream';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { signedIn, type AppEnv, type Services } from './context';
+import { signedIn, type AppEnv, type Ctx, type Services } from './context';
 import { notFound, readJson, Refusal } from './http';
 import * as schema from './schemas';
 
@@ -14,6 +14,18 @@ const FILE_TYPES: Record<string, (b: Uint8Array) => boolean> = {
   // Only as something to show Pip.
   'application/pdf': (b) => b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46,
 };
+
+/** The file in a request, after checking that `ownerId` has room for it. */
+export async function readFile(c: Ctx, s: Services, ownerId: string): Promise<{ id: string; mime: string; data: Uint8Array }> {
+  const id = schema.id.parse(c.req.param('file'));
+  const mime = (c.req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
+  const check = FILE_TYPES[mime];
+  if (!check) throw new Refusal(415, 'Use a PNG, JPEG or GIF picture, or a PDF.', 'bad_type');
+  const data = new Uint8Array(await c.req.arrayBuffer());
+  if (!check(data)) throw new Refusal(415, 'That file is damaged, or not what its name says.', 'bad_type');
+  if (s.store.storageUsed(ownerId) + data.byteLength > s.env.storageMb * 1024 ** 2) throw new Refusal(413, 'This account has used all of its storage.', 'full');
+  return { id, mime, data };
+}
 
 export function notebookRoutes(s: Services): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
@@ -128,17 +140,10 @@ export function notebookRoutes(s: Services): Hono<AppEnv> {
   // Files
 
   app.put('/notebooks/:id/files/:file', async (c) => {
-    const nid = c.req.param('id');
-    const fileId = schema.id.parse(c.req.param('file'));
-    const n = s.store.need(nid, c.get('caller'), 'editor');
-    const mime = (c.req.header('content-type') ?? '').split(';')[0]!.trim().toLowerCase();
-    const check = FILE_TYPES[mime];
-    if (!check) throw new Refusal(415, 'Use a PNG, JPEG or GIF picture, or a PDF.', 'bad_type');
-    const data = new Uint8Array(await c.req.arrayBuffer());
-    if (!check(data)) throw new Refusal(415, 'That file is damaged, or not what its name says.', 'bad_type');
-    if (s.store.storageUsed(n.owner_id) + data.byteLength > s.env.storageMb * 1024 ** 2) throw new Refusal(413, 'This account has used all of its storage.', 'full');
-    s.store.addFile(nid, fileId, mime, data);
-    return c.json({ id: fileId }, 201);
+    const n = s.store.need(c.req.param('id'), c.get('caller'), 'editor');
+    const { id, mime, data } = await readFile(c, s, n.owner_id);
+    s.store.addFile({ notebookId: n.id }, id, mime, data);
+    return c.json({ id }, 201);
   });
 
   // Notifications

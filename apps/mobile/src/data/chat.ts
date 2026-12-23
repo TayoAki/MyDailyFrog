@@ -12,7 +12,7 @@ export const MAX_FILES = 5;
 export interface Pending {
   question: Question;
   text: string;
-  doing: 'reading' | 'searching' | 'drawing';
+  doing: 'reading' | 'searching' | 'drawing' | 'planning';
   /** What Pip is searching for. */
   detail: string;
 }

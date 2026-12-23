@@ -58,9 +58,13 @@ interface PageRow {
   words: string;
 }
 
+/** Files are in a notebook. Those somebody showed Pip in the planner belong to that person instead. */
+export type FilePlace = { notebookId: string } | { userId: string };
+
 export interface FileRow {
   id: string;
-  notebook_id: string;
+  notebook_id: string | null;
+  user_id: string | null;
   mime: string;
   size: number;
 }
@@ -125,7 +129,7 @@ export class Store {
   }
 
   deleteUser(user: User): void {
-    const files = this.db.all<FileRow>('SELECT f.* FROM files f JOIN notebooks n ON n.id = f.notebook_id WHERE n.owner_id = ?', user.id);
+    const files = this.db.all<FileRow>('SELECT * FROM files WHERE user_id = ? OR notebook_id IN (SELECT id FROM notebooks WHERE owner_id = ?)', user.id, user.id);
     const shared = this.db.all<{ id: string }>('SELECT id FROM notebooks WHERE owner_id = ?', user.id);
     this.db.tx(() => {
       this.db.run('DELETE FROM members WHERE email = ?', user.email);
@@ -585,7 +589,8 @@ export class Store {
 
   storageUsed(userId: string): number {
     return this.db.get<{ n: number | null }>(
-      'SELECT SUM(f.size) AS n FROM files f JOIN notebooks n ON n.id = f.notebook_id WHERE n.owner_id = ?',
+      'SELECT SUM(size) AS n FROM files WHERE user_id = ? OR notebook_id IN (SELECT id FROM notebooks WHERE owner_id = ?)',
+      userId,
       userId,
     )?.n ?? 0;
   }
@@ -599,18 +604,29 @@ export class Store {
     return this.db.get('SELECT * FROM files WHERE id = ?', id);
   }
 
-  addFile(notebookId: string, id: string, mime: string, data: Uint8Array): void {
-    const before = this.file(id);
-    if (before) {
-      if (before.notebook_id !== notebookId) throw new Refusal(409, 'That file id is taken.', 'conflict');
-      return;
-    }
-    fs.writeFileSync(this.filePath(id), data);
-    this.recordFile(notebookId, id, mime, data.byteLength);
+  /** The file, if it is there and belongs to this place. */
+  fileIn(place: FilePlace, id: string): FileRow | undefined {
+    const f = this.file(id);
+    return f && ('notebookId' in place ? f.notebook_id === place.notebookId : f.user_id === place.userId) ? f : undefined;
   }
 
-  recordFile(notebookId: string, id: string, mime: string, size: number): void {
-    this.db.run('INSERT INTO files (id, notebook_id, mime, size, created_at) VALUES (?, ?, ?, ?, ?)', id, notebookId, mime, size, Date.now());
+  addFile(place: FilePlace, id: string, mime: string, data: Uint8Array): void {
+    if (this.fileIn(place, id)) return;
+    if (this.file(id)) throw new Refusal(409, 'That file id is taken.', 'conflict');
+    fs.writeFileSync(this.filePath(id), data);
+    this.recordFile(place, id, mime, data.byteLength);
+  }
+
+  recordFile(place: FilePlace, id: string, mime: string, size: number): void {
+    const { notebookId = null, userId = null } = { ...place } as { notebookId?: string; userId?: string };
+    this.db.run('INSERT INTO files (id, notebook_id, user_id, mime, size, created_at) VALUES (?, ?, ?, ?, ?, ?)', id, notebookId, userId, mime, size, Date.now());
+  }
+
+  /** Forgets what somebody showed Pip in the planner. */
+  dropPlannerFiles(user: User): void {
+    const files = this.db.all<FileRow>('SELECT * FROM files WHERE user_id = ?', user.id);
+    this.db.run('DELETE FROM files WHERE user_id = ?', user.id);
+    for (const f of files) this.releaseFile(f);
   }
 
   /** After its notebook is gone, a file is deleted unless a copied notebook still shows it. */
@@ -620,7 +636,7 @@ export class Store {
       `%"src":"${f.id}"%`,
       `%"image":"${f.id}"%`,
     );
-    if (inUse) this.recordFile(inUse.id, f.id, f.mime, f.size);
+    if (inUse) this.recordFile({ notebookId: inUse.id }, f.id, f.mime, f.size);
     else fs.rmSync(this.filePath(f.id), { force: true });
   }
 

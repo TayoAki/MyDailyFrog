@@ -12,6 +12,7 @@ import { RateLimiter } from './limits';
 import { Live } from './live';
 import { Mailer } from './mail';
 import { Pip } from './pip';
+import { Planner } from './planner';
 import { Scheduler } from './schedules';
 import { Store } from './store';
 import { hash } from './tokens';
@@ -20,7 +21,7 @@ import { Transcriber } from './voice';
 export function createServices(env: Env): Services {
   const db = new Db(path.join(env.dataDir, 'frog.db'));
   const live = new Live();
-  return { env, db, live, store: new Store(db, env, live), mailer: new Mailer(env), limiter: new RateLimiter(), pip: new Pip(env), transcriber: new Transcriber(env) };
+  return { env, db, live, store: new Store(db, env, live), planner: new Planner(db, live), mailer: new Mailer(env), limiter: new RateLimiter(), pip: new Pip(env), transcriber: new Transcriber(env) };
 }
 
 /** Lets someone connect the app to their own server with an address and a token, without setting up email. */

@@ -1,4 +1,4 @@
-import { isTemplate, isTimezone, type Cover, type Op, type Page, type PageElement } from '@frog/core';
+import { isDay, isTemplate, isTimezone, PLAN_LIMITS, type Cover, type Op, type Page, type PageElement, type PlanItem, type PlanOp, type PlanRepeat } from '@frog/core';
 import { z } from 'zod';
 
 export const id = z.string().regex(/^[0-9A-Za-z_-]{6,64}$/, 'That id is not valid.');
@@ -113,3 +113,40 @@ export const timing = z
       .optional(),
   })
   .refine((t) => t.repeat !== 'once' || t.date, 'Pick a date.');
+
+export const day = z.string().refine(isDay, 'That day does not exist.');
+const minuteOfDay = z.number().int().min(0).max(1439);
+export const timezone = z.string().max(64).refine(isTimezone, 'That time zone is not known.');
+export const localTime = z.object({ day, minute: minuteOfDay, timezone });
+
+export const planRepeat: z.ZodType<PlanRepeat> = z.object({
+  every: z.enum(['day', 'week', 'month', 'year']),
+  gap: z.number().int().min(1).max(99),
+  days: z.array(z.number().int().min(0).max(6)).max(7),
+  until: day.nullable(),
+});
+
+export const planItem: z.ZodType<PlanItem> = z.object({
+  id,
+  title: z.string().trim().min(1, 'Give it a name.').max(PLAN_LIMITS.title),
+  note: z.string().max(PLAN_LIMITS.note),
+  date: day.nullable(),
+  minute: minuteOfDay.nullable(),
+  length: z.number().int().min(1).max(1440).nullable(),
+  repeat: planRepeat.nullable(),
+  skip: z.array(day).max(2000),
+  check: z.boolean(),
+  frog: z.boolean(),
+  remind: z.number().int().min(0).max(10_080).nullable(),
+  notebookId: id.nullable(),
+  pageId: id.nullable(),
+  order: z.number(),
+  createdAt: time,
+  updatedAt: time,
+  ticks: z.record(z.union([z.literal('once'), day]), z.number().int().min(-9e15).max(9e15)).refine((t) => Object.keys(t).length <= 10_000, 'That was ticked off too often.'),
+});
+
+export const planOp: z.ZodType<PlanOp> = z.discriminatedUnion('op', [
+  z.object({ op: z.literal('item'), item: planItem as z.ZodType<PlanItem> }),
+  z.object({ op: z.literal('item.delete'), id, at: time }),
+]);
