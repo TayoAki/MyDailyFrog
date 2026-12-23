@@ -1,9 +1,11 @@
-import { colors } from '@frog/core';
-import { useRef } from 'react';
+import { clock, colors } from '@frog/core';
+import { useMemo, useRef } from 'react';
 import { View, type ViewInstance } from 'react-native';
+import { useStore } from 'zustand';
 import { useLibrary } from '@/data/library';
 import { useSession } from '@/data/session';
 import { useBook } from '@/data/useNotebook';
+import { voiceOf } from '@/data/voice';
 import { shareNotebook } from '@/dialogs/Share';
 import { useInsets } from '@/lib/insets';
 import { useLayout } from '@/lib/layout';
@@ -57,6 +59,30 @@ function Saving({ editor, small }: { editor: Editor; small?: boolean }) {
   );
 }
 
+/** Leads to voice notes. While something is recorded it says so, also when the panel is closed. */
+function VoiceButton({ editor, look }: { editor: Editor; look: 'wide' | 'icon' | 'only while recording' }) {
+  const voice = useMemo(() => voiceOf(editor.notebook), [editor]);
+  const mic = useStore(voice.store, (s) => (s.take ? s.mic : null));
+  const seconds = useStore(voice.store, (s) => s.seconds);
+  const open = useEditor(editor, (s) => s.panel === 'voice');
+  const toggle = () => editor.setPanel(open ? null : 'voice');
+  if (mic) {
+    const color = mic === 'off' ? colors.muted : colors.record;
+    const small = look !== 'wide';
+    return (
+      <Press tip={mic === 'off' ? 'Voice notes, the recording is paused' : 'Voice notes, recording'} aria-pressed={open} onPress={toggle} hover={{ backgroundColor: '#f8ebe7' }} style={{ height: small ? 40 : 48, minWidth: small ? 0 : 139, paddingHorizontal: small ? 9 : 20, borderRadius: 13, borderWidth: 1, borderColor: mic === 'off' ? colors.border : '#e6b9ad', flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+        {mic === 'off' ? <Icon name="pause" size={14} color={color} /> : <View style={{ width: 11, height: 11, borderRadius: 6, backgroundColor: color }} />}
+        <T bold size={small ? 14 : 16} color={color} selectable={false} style={{ fontVariant: ['tabular-nums'] }}>
+          {clock(seconds)}
+        </T>
+      </Press>
+    );
+  }
+  if (look === 'only while recording') return null;
+  if (look === 'icon') return <IconButton icon="mic" tip="Voice notes" active={open} onPress={toggle} />;
+  return <Button label="Voice notes" aria-pressed={open} onPress={toggle} style={{ minWidth: 139, ...(open ? { backgroundColor: colors.mint, borderColor: colors.mint } : null) }} />;
+}
+
 export interface HeaderProps {
   editor: Editor;
   /** Set for somebody who followed a link and has not put the notebook on their shelf. */
@@ -81,7 +107,6 @@ export function Header({ editor, onKeep }: HeaderProps) {
   const name = summary?.title ?? '';
 
   const menu = () => title.current && item && openNotebookMenu(title.current, item, 'start');
-  const toggle = (next: 'pip' | 'voice') => editor.setPanel(panel === next ? null : next);
   const share = summary?.role === 'owner' ? () => shareNotebook(summary) : null;
   const top = { backgroundColor: colors.white, borderBottomWidth: 1, borderColor: '#e6ebe4', paddingTop: insets.top, zIndex: 2 } as const;
 
@@ -105,6 +130,7 @@ export function Header({ editor, onKeep }: HeaderProps) {
               <Saving editor={editor} small />
             </View>
           </Press>
+          {user && canEdit ? <VoiceButton editor={editor} look="only while recording" /> : null}
           {canEdit ? <UndoRedo editor={editor} size={38} /> : null}
           <IconButton icon="pages" tip="Pages" size={40} onPress={() => openPages(editor)} />
           <Press ref={more} tip="Pip and voice notes" aria-haspopup="menu" onPress={() => (user && canEdit ? openMenu(more.current!, [
@@ -139,16 +165,10 @@ export function Header({ editor, onKeep }: HeaderProps) {
             <Saving editor={editor} />
           </View>
         </View>
-        {user && canEdit ? (
-          roomy ? (
-            <Button label="Voice notes" aria-pressed={panel === 'voice'} onPress={() => toggle('voice')} style={{ minWidth: 139, ...(panel === 'voice' ? { backgroundColor: colors.mint, borderColor: colors.mint } : null) }} />
-          ) : (
-            <IconButton icon="mic" tip="Voice notes" active={panel === 'voice'} onPress={() => toggle('voice')} />
-          )
-        ) : null}
+        {user && canEdit ? <VoiceButton editor={editor} look={roomy ? 'wide' : 'icon'} /> : null}
         {share ? roomy ? <Button label="Share" onPress={share} style={{ minWidth: 90 }} /> : <IconButton icon="share" tip="Share" onPress={share} /> : null}
         {onKeep ? <Button label={user ? 'Add to my shelf' : 'Sign in to keep it'} onPress={onKeep} /> : null}
-        <Button kind="primary" icon="sparkle" label="Ask Pip" aria-pressed={panel === 'pip'} onPress={() => toggle('pip')} style={{ paddingHorizontal: 17 }} />
+        <Button kind="primary" icon="sparkle" label="Ask Pip" aria-pressed={panel === 'pip'} onPress={() => editor.setPanel(panel === 'pip' ? null : 'pip')} style={{ paddingHorizontal: 17 }} />
         {user ? (
           <Press ref={avatar} tip={unread ? `Your account, ${unread} new messages` : 'Your account'} aria-haspopup="menu" onPress={() => avatar.current && openAccountMenu(avatar.current)} style={{ borderRadius: 24, marginLeft: 2 }}>
             <Avatar name={user.name || user.email} size={48} dot={unread > 0} />

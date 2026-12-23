@@ -27,7 +27,7 @@ export function timeAgo(then: number, now = Date.now()): string {
 export function whenLabel(at: number, now = Date.now()): string {
   const d = new Date(at);
   const days = Math.round((startOfDay(at) - startOfDay(now)) / DAY);
-  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : `${DAY_NAMES[d.getDay()]}, ${MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
+  const day = days === 0 ? 'Today' : days === 1 ? 'Tomorrow' : days === -1 ? 'Yesterday' : `${DAY_NAMES[d.getDay()]}, ${MONTH_NAMES[d.getMonth()]} ${d.getDate()}`;
   return `${day} at ${clockLabel(d.getHours() * 60 + d.getMinutes())}`;
 }
 

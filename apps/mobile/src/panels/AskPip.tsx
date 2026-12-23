@@ -205,7 +205,8 @@ const Answer = memo(function Answer({ message, question, editor, chat, room }: {
   const offer = draft ?? (sources.length && message.text ? citation(question, message) : null);
   const label = draft ? (draft.placement === 'new_page' ? 'Add as a new page' : 'Add to page') : 'Insert with citation';
   const put = () => {
-    putOnPage(editor, chat, message, offer!);
+    putOnPage(editor, offer!);
+    chat.markAdded(message.id);
     // On a phone the panel covers the page.
     if (compact) editor.setPanel(null);
   };

@@ -105,8 +105,8 @@ export function Input({ name, icon, after, box, invalid, style, grow, multiline 
   );
 }
 
-/** Looks like a field, opens a menu. With `expanded` it opens something below itself instead. */
-export function Select({ name, value, onOpen, icon, height = 48, style, disabled, expanded }: { name: string; value: string; onOpen: (anchor: ViewInstance) => void; icon?: IconName; height?: number; style?: StyleProp<ViewStyle>; disabled?: boolean; expanded?: boolean }) {
+/** Looks like a field, opens a menu. With `expanded` it opens something below itself instead. `label` shows its name inside. */
+export function Select({ name, value, label, onOpen, icon, height = 48, style, disabled, expanded }: { name: string; value: string; label?: boolean; onOpen: (anchor: ViewInstance) => void; icon?: IconName; height?: number; style?: StyleProp<ViewStyle>; disabled?: boolean; expanded?: boolean }) {
   const [node, setNode] = useState<ViewInstance | null>(null);
   return (
     <Press
@@ -119,8 +119,8 @@ export function Select({ name, value, onOpen, icon, height = 48, style, disabled
       hover={{ backgroundColor: '#f7faf5' }}
       style={[{ height, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.white, paddingLeft: 16, paddingRight: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }, style]}>
       {icon ? <Icon name={icon} size={20} /> : null}
-      <T numberOfLines={1} selectable={false} style={{ flex: 1 }}>
-        {value}
+      <T bold={label} numberOfLines={1} selectable={false} style={{ flex: 1 }}>
+        {label ? `${name} ${value}` : value}
       </T>
       <Icon name={expanded ? 'up' : 'down'} size={20} />
     </Press>

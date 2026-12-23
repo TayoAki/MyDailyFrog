@@ -14,6 +14,7 @@
       "bundleIdentifier": "com.mydailyfrog.app",
       "infoPlist": {
         "ITSAppUsesNonExemptEncryption": false,
+        "UIBackgroundModes": ["audio"],
         "NSAppTransportSecurity": { "NSAllowsLocalNetworking": true },
         "NSLocalNetworkUsageDescription": "My Daily Frog can keep notebooks on a server in your own network."
       }
@@ -40,7 +41,7 @@
         {
           "microphonePermission": "My Daily Frog listens while you record a voice note, and writes down what is said.",
           "enableBackgroundPlayback": false,
-          "enableBackgroundRecording": true
+          "enableBackgroundRecording": false
         }
       ],
       [

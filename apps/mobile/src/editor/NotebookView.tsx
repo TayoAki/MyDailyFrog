@@ -1,8 +1,9 @@
 import { colors, type Id } from '@frog/core';
 import { useEffect, useState } from 'react';
-import { KeyboardAvoidingView, Linking, Platform, View } from 'react-native';
+import { BackHandler, KeyboardAvoidingView, Linking, Platform, View } from 'react-native';
 import type { Notebook } from '@/data/notebook';
 import { useBook } from '@/data/useNotebook';
+import { leaveVoice, voiceOf } from '@/data/voice';
 import { useTitle } from '@/lib/hooks';
 import { useInsets } from '@/lib/insets';
 import { useLayout } from '@/lib/layout';
@@ -10,7 +11,7 @@ import { openShelf } from '@/lib/open';
 import { AskPip } from '@/panels/AskPip';
 import { VoiceNotes } from '@/panels/VoiceNotes';
 import { Button, Spinner } from '@/ui/Button';
-import { complain } from '@/ui/overlay';
+import { complain, toast } from '@/ui/overlay';
 import { Pip } from '@/ui/Pip';
 import { T } from '@/ui/Text';
 import { Camera } from './camera';
@@ -47,6 +48,8 @@ export function Nothing({ title, body, action }: { title: string; body: string; 
 export interface NotebookViewProps extends Pick<HeaderProps, 'onKeep'> {
   notebook: Notebook;
   pageId?: Id;
+  /** Set for somebody who followed a link and has no account here. */
+  onSignIn?: () => void;
 }
 
 /** A notebook on screen, for its owner as well as for somebody who followed a link. */
@@ -66,7 +69,7 @@ export function NotebookView(props: NotebookViewProps) {
   return <Nothing title="The notebook did not open" body={problem ?? 'Check your internet connection. Notebooks you have opened before also open without it.'} action={{ label: 'Try again', run: () => void notebook.sync() }} />;
 }
 
-function Open({ notebook, pageId, onKeep }: NotebookViewProps) {
+function Open({ notebook, pageId, onKeep, onSignIn }: NotebookViewProps) {
   const [{ editor, camera }] = useState(() => {
     const camera = new Camera();
     const editor = new Editor(notebook, () => camera.zoom, pageId ?? lastPage(notebook.id));
@@ -93,11 +96,28 @@ function Open({ notebook, pageId, onKeep }: NotebookViewProps) {
   useEffect(() => {
     if (gone) openShelf();
   }, [gone]);
+  useEffect(() => {
+    if (!notebook.canEdit || !notebook.remote.token) return;
+    void voiceOf(notebook).resume();
+    return () =>
+      void leaveVoice(notebook.id).then((saved) => {
+        if (saved) toast(`Your recording is in “${notebook.state.summary?.title ?? 'the notebook'}”, under Voice notes.`);
+      });
+  }, [notebook]);
+  // The back button of Android leaves the panel before it leaves the notebook.
+  useEffect(() => {
+    if (!panel || Platform.OS !== 'android') return;
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      editor.setPanel(null);
+      return true;
+    });
+    return () => back.remove();
+  }, [editor, panel]);
   useTitle(page?.title ? `${page.title} · ${title}` : title);
   useShortcuts(editor, camera, true);
   useClipboard(editor);
 
-  const side = panel === 'pip' ? <AskPip editor={editor} /> : panel === 'voice' ? <VoiceNotes editor={editor} /> : null;
+  const side = panel === 'pip' ? <AskPip editor={editor} onSignIn={onSignIn} /> : panel === 'voice' ? <VoiceNotes editor={editor} /> : null;
   return (
     <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === 'ios' && panel !== null} style={{ flex: 1, backgroundColor: colors.desk }}>
       <Header editor={editor} onKeep={onKeep} />

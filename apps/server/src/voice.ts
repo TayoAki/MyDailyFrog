@@ -7,6 +7,8 @@ import { notFound, readJson, Refusal } from './http';
 import { addUsage, usedToday } from './limits';
 import * as schema from './schemas';
 
+const language = z.enum(LANGUAGES.map((l) => l.code) as [string, ...string[]]);
+
 interface Row {
   id: string;
   notebook_id: string;
@@ -104,7 +106,7 @@ export function voiceRoutes(s: Services): Hono<AppEnv> {
     const nid = c.req.param('id');
     s.store.need(nid, c.get('caller'), 'editor');
     if (!s.transcriber.ready) throw new Refusal(503, 'Voice notes are not set up on this server yet. Its owner needs to add a transcription key.', 'no_voice');
-    const input = await readJson(c, z.object({ id: schema.id, pageId: schema.id, language: z.enum(LANGUAGES.map((l) => l.code) as [string, ...string[]]) }));
+    const input = await readJson(c, z.object({ id: schema.id, pageId: schema.id, language }));
     s.db.run(
       `INSERT OR IGNORE INTO voice_notes (id, notebook_id, page_id, user_id, language, seconds, lines, chunks, finished, created_at)
        VALUES (?, ?, ?, ?, ?, 0, '[]', 0, 0, ?)`,
@@ -125,6 +127,8 @@ export function voiceRoutes(s: Services): Hono<AppEnv> {
     s.store.need(nid, c.get('caller'), 'editor');
     const part = z.coerce.number().int().min(0).max(20_000).parse(c.req.param('part'));
     const at = z.coerce.number().min(0).max(86_400).parse(c.req.query('at'));
+    // The person may choose another language halfway.
+    const spoken = language.optional().parse(c.req.query('language'));
     const row = own(nid, c.req.param('note'), user.id);
     const before = JSON.parse(row.lines) as StoredLine[];
     const done = before.find((l) => l.part === part);
@@ -138,7 +142,7 @@ export function voiceRoutes(s: Services): Hono<AppEnv> {
     }
     s.limiter.check(`voice:${user.id}`, 90, 60_000);
     const last = before.filter((l) => l.part < part).at(-1)?.text ?? '';
-    const text = await s.transcriber.transcribe(audio, row.language, last.slice(-200));
+    const text = await s.transcriber.transcribe(audio, spoken ?? row.language, last.slice(-200));
     addUsage(s.db, user.id, 'voice', seconds);
     const line = text ? { at, text } : null;
     s.db.tx(() => {
@@ -146,7 +150,7 @@ export function voiceRoutes(s: Services): Hono<AppEnv> {
       const lines = JSON.parse(now.lines) as StoredLine[];
       if (line && !lines.some((l) => l.part === part)) lines.push({ ...line, part });
       lines.sort((a, b) => a.at - b.at);
-      s.db.run('UPDATE voice_notes SET lines = ?, chunks = chunks + 1, seconds = MAX(seconds, ?) WHERE id = ?', JSON.stringify(lines), at + seconds, row.id);
+      s.db.run('UPDATE voice_notes SET lines = ?, chunks = chunks + 1, seconds = MAX(seconds, ?), language = ? WHERE id = ?', JSON.stringify(lines), at + seconds, spoken ?? row.language, row.id);
     });
     return c.json({ line });
   });

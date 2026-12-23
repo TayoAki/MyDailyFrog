@@ -35,3 +35,30 @@ export async function dropFiles(ids: string[]): Promise<void> {
 export async function bytesOf(uri: string): Promise<Uint8Array<ArrayBuffer>> {
   return (await new File(uri).bytes()) as Uint8Array<ArrayBuffer>;
 }
+
+// Speech that still has to be written down. Nobody plays it, so it needs no address.
+
+const speech = new Directory(Paths.document, 'speech');
+
+export async function keepSpeech(id: string, data: Uint8Array<ArrayBuffer>): Promise<void> {
+  if (!speech.exists) speech.create({ intermediates: true });
+  const file = new File(speech, id);
+  file.create({ overwrite: true });
+  await file.write(data);
+}
+
+export async function readSpeech(id: string): Promise<Uint8Array<ArrayBuffer> | null> {
+  const file = new File(speech, id);
+  return file.exists ? ((await file.bytes()) as Uint8Array<ArrayBuffer>) : null;
+}
+
+/** Without ids, all of it. */
+export async function dropSpeech(ids?: string[]): Promise<void> {
+  if (!speech.exists) return;
+  if (!ids) speech.delete();
+  else
+    for (const id of ids) {
+      const file = new File(speech, id);
+      if (file.exists) file.delete();
+    }
+}

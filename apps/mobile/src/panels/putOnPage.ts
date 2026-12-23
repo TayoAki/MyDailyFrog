@@ -1,5 +1,4 @@
-import { newId, placeDraft, selectionBounds, type ChatMessage, type Draft } from '@frog/core';
-import type { Chat } from '@/data/chat';
+import { newId, placeDraft, selectionBounds, whenLabel, type ChatMessage, type Draft, type VoiceNote } from '@frog/core';
 import type { Editor } from '@/editor/editor';
 
 /** What "Insert with citation" writes: the answer, followed by where it comes from. */
@@ -13,15 +12,34 @@ export function citation(question: string, answer: ChatMessage): Draft {
   };
 }
 
+/** What was said, in paragraphs. A longer silence starts a new one. */
+export function paragraphs(note: Pick<VoiceNote, 'lines'>): string[] {
+  const out: string[] = [];
+  let end = -Infinity;
+  for (const { at, text } of note.lines) {
+    const last = out.at(-1);
+    if (last && at - end < 6 && last.length < 420) out[out.length - 1] = `${last} ${text}`;
+    else out.push(text);
+    // About 14 letters are said in a second.
+    end = at + text.length / 14;
+  }
+  return out;
+}
+
+/** What "Add to page" writes for a voice note. */
+export function transcript(note: VoiceNote): Draft {
+  const title = `Voice note, ${whenLabel(note.createdAt, 0).replace(/^\w+, | at .*$/g, '')}`;
+  return { title, placement: 'this_page', blocks: [{ type: 'heading', text: title }, ...paragraphs(note).map((text) => ({ type: 'text' as const, text }))] };
+}
+
 /** Puts a draft on the open page, or on new pages after it, and shows it. One undo takes it all back. */
-export function putOnPage(editor: Editor, chat: Chat, message: ChatMessage, draft: Draft): void {
+export function putOnPage(editor: Editor, draft: Draft): void {
   const { notebook } = editor;
   if (!notebook.canEdit) return;
   editor.finish();
   const placed = placeDraft(draft, { page: editor.page, elements: editor.elements, pages: notebook.state.pages }, Date.now(), newId);
   const same = placed.pageId === editor.page?.id;
   notebook.edit({ pages: placed.pages, elements: placed.elements, pageId: placed.pageId });
-  chat.markAdded(message.id);
   if (!same) {
     editor.go(placed.pageId);
     return;

@@ -295,6 +295,7 @@ describe('time', () => {
     assert.equal(whenLabel(new Date(2026, 11, 21, 9).getTime(), new Date(2026, 11, 21, 23, 59).getTime()), 'Today at 9:00 AM');
     assert.equal(whenLabel(new Date(2026, 11, 22, 0, 5).getTime(), new Date(2026, 11, 21, 23, 59).getTime()), 'Tomorrow at 12:05 AM');
     assert.equal(whenLabel(new Date(2026, 11, 28, 17, 30).getTime(), new Date(2026, 11, 21, 8).getTime()), 'Mon, Dec 28 at 5:30 PM');
+    assert.equal(whenLabel(new Date(2026, 11, 20, 23, 59).getTime(), new Date(2026, 11, 21, 0, 1).getTime()), 'Yesterday at 11:59 PM');
     assert.equal(clock(134), '02:14');
   });
 });

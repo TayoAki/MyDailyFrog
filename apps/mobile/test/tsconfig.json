@@ -11,6 +11,12 @@
       "@/data/files": [
         "./fakes/files.ts"
       ],
+      "@/data/session": [
+        "./fakes/session.ts"
+      ],
+      "@/voice/microphone": [
+        "./fakes/microphone.ts"
+      ],
       "@shopify/react-native-skia": [
         "./fakes/skia.ts"
       ],

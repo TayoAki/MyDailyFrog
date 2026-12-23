@@ -140,8 +140,8 @@ export const api = {
 
   voiceNotes: async (r: Remote, id: Id) => (await json<{ notes: VoiceNote[] }>(r, `${nb(id)}/voice`)).notes,
   startVoice: (r: Remote, id: Id, note: { id: Id; pageId: Id; language: string }) => json<{ note: VoiceNote }>(r, `${nb(id)}/voice`, { json: note }),
-  sendVoice: async (r: Remote, id: Id, note: Id, part: number, at: number, wav: BodyInit) =>
-    (await json<{ line: VoiceLine | null }>(r, `${nb(id)}/voice/${note}/parts/${part}?at=${at.toFixed(2)}`, { method: 'PUT', body: wav, type: 'audio/wav', timeout: 90_000 })).line,
+  sendVoice: async (r: Remote, id: Id, note: Id, part: { n: number; at: number; language: string }, wav: BodyInit) =>
+    (await json<{ line: VoiceLine | null }>(r, `${nb(id)}/voice/${note}/parts/${part.n}?at=${part.at.toFixed(2)}&language=${part.language}`, { method: 'PUT', body: wav, type: 'audio/wav', timeout: 90_000 })).line,
   finishVoice: async (r: Remote, id: Id, note: Id, seconds: number) => (await json<{ note: VoiceNote }>(r, `${nb(id)}/voice/${note}/finish`, { json: { seconds } })).note,
   deleteVoice: (r: Remote, id: Id, note: Id) => json(r, `${nb(id)}/voice/${note}`, { method: 'DELETE' }),
 

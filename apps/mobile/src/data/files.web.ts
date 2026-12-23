@@ -32,3 +32,16 @@ export async function dropFiles(ids: string[]): Promise<void> {
 export async function bytesOf(uri: string): Promise<Uint8Array<ArrayBuffer>> {
   return new Uint8Array(await (await fetch(uri)).arrayBuffer());
 }
+
+// Speech that still has to be written down. Nobody plays it, so it needs no address.
+
+const spoken = (id: string) => `speech/${id}`;
+
+export const keepSpeech = (id: string, data: Uint8Array<ArrayBuffer>): Promise<void> => save({ [spoken(id)]: data });
+
+export const readSpeech = (id: string): Promise<Uint8Array<ArrayBuffer> | null> => load<Uint8Array<ArrayBuffer>>(spoken(id));
+
+/** Without ids, all of it. */
+export async function dropSpeech(ids?: string[]): Promise<void> {
+  await drop(ids ? ids.map(spoken) : await keys('speech/'));
+}
