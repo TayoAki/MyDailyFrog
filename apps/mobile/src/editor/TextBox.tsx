@@ -57,6 +57,7 @@ function Box({ editor, camera, el }: { editor: Editor; camera: Camera; el: Writa
         {sticky ? null : <View pointerEvents="none" style={{ position: 'absolute', left: -6, top: -4, right: -6 - hint, bottom: -4, borderWidth: 1.5, borderColor: '#2f7a5b', borderRadius: 6, borderStyle: 'dashed' }} />}
         <TextInput
           ref={input}
+          id="writing"
           aria-label={sticky ? 'Sticky note' : 'Text'}
           multiline
           scrollEnabled={false}

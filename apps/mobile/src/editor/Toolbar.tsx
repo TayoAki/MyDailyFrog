@@ -9,6 +9,7 @@ import { Press } from '@/ui/Press';
 import { T } from '@/ui/Text';
 import { useBook } from '@/data/useNotebook';
 import type { Editor } from './editor';
+import { useKeepFocus } from './keepFocus';
 import { addPicture } from './paperMenu';
 import { colorName, openColors, Swatch, TEXT_SIZES, widthMenu } from './styles';
 import { paletteOf, pickColor, setTools, swapColor, useTools, type Tool } from './tools';
@@ -140,7 +141,7 @@ function Dots({ editor }: { editor: Editor }) {
   const name = paletteOf(tool);
   const palette = useTools((s) => s[name]);
   return (
-    <View role="radiogroup" aria-label="Colour" style={{ flexDirection: 'row' }}>
+    <View role="radiogroup" aria-label="Color" style={{ flexDirection: 'row' }}>
       {palette.colors.map((color, i) => (
         <Dot
           key={i}
@@ -161,7 +162,7 @@ function Dots({ editor }: { editor: Editor }) {
 function Dot({ color, on, onPress }: { color: string; on: boolean; onPress: (anchor: ViewInstance) => void }) {
   const node = useRef<ViewInstance>(null);
   return (
-    <Press ref={node} role="radio" aria-checked={on} tip={on ? `${colorName(color)}. Press for more colours.` : colorName(color)} aria-label={colorName(color)} onPress={() => onPress(node.current!)} style={{ width: 33, height: 46, alignItems: 'center', justifyContent: 'center' }}>
+    <Press ref={node} role="radio" aria-checked={on} tip={on ? `${colorName(color)}. Press for more colors.` : colorName(color)} aria-label={colorName(color)} onPress={() => onPress(node.current!)} style={{ width: 33, height: 46, alignItems: 'center', justifyContent: 'center' }}>
       <Swatch color={color} size={on ? 20 : 22} on={on} />
     </Press>
   );
@@ -186,12 +187,14 @@ export const TOOLBAR_WIDTH = 694;
 
 /** The bar that floats above the page. */
 export function Toolbar({ editor, room }: { editor: Editor; room: number }) {
+  const node = useRef<ViewInstance>(null);
+  useKeepFocus(node);
   const width = Math.min(TOOLBAR_WIDTH, room);
   // The ten buttons give way first, then the dots move into a menu.
   const full = width >= 600;
-  const size = full ? Math.max(38, Math.min(48, (width - 210) / 10)) : Math.max(38, Math.min(46, (width - 68) / 10));
+  const size = full ? Math.max(38, Math.min(48, (width - 210) / 10)) : Math.max(34, Math.min(46, (width - 68) / 10));
   return (
-    <View role="toolbar" aria-label="Tools" style={{ width, height: 60, borderRadius: 14, backgroundColor: colors.white, boxShadow: '0 4px 18px rgba(16, 42, 32, 0.09), 0 0 0 1px rgba(16, 42, 32, 0.04)', overflow: 'hidden' }}>
+    <View ref={node} role="toolbar" aria-label="Tools" style={{ width, height: 60, borderRadius: 14, backgroundColor: colors.white, boxShadow: '0 4px 18px rgba(16, 42, 32, 0.09), 0 0 0 1px rgba(16, 42, 32, 0.04)', overflow: 'hidden' }}>
       <ScrollView horizontal bounces={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', paddingHorizontal: 7, justifyContent: 'space-between' }}>
         <View style={{ flexDirection: 'row' }}>
           <Tools editor={editor} size={size} />
@@ -219,7 +222,7 @@ function InkButton({ editor, up }: { editor: Editor; up?: boolean }) {
   return (
     <Press
       ref={node}
-      tip="Colour and thickness"
+      tip="Color and thickness"
       onPress={() =>
         openPopover(
           node.current!,
@@ -240,9 +243,11 @@ function InkButton({ editor, up }: { editor: Editor; up?: boolean }) {
 
 /** The bar at the bottom of a phone. */
 export function BottomBar({ editor, width, inset }: { editor: Editor; width: number; inset: number }) {
-  const size = Math.max(36, Math.min(56, (width - 12 - 44) / 8));
+  const node = useRef<ViewInstance>(null);
+  useKeepFocus(node);
+  const size = Math.max(32, Math.min(56, (width - 12 - 44) / 8));
   return (
-    <View role="toolbar" aria-label="Tools" style={{ backgroundColor: colors.white, borderTopWidth: 1, borderColor: '#dfe6dd', paddingBottom: inset }}>
+    <View ref={node} role="toolbar" aria-label="Tools" style={{ backgroundColor: colors.white, borderTopWidth: 1, borderColor: '#dfe6dd', paddingBottom: inset }}>
       <ScrollView horizontal bounces={false} showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 6, height: 58 }}>
         <Tools editor={editor} size={size} />
         <InkButton editor={editor} up />

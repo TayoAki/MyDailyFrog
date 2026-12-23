@@ -5,7 +5,7 @@ import { Notebook } from '../src/data/notebook';
 import { Editor, type Touch } from '../src/editor/editor';
 import { handlesOf } from '../src/editor/select';
 import { setTools, useTools } from '../src/editor/tools';
-import { clampView, homeView, revealView, zoomView } from '../src/editor/view';
+import { clampView, fitView, homeView, revealView, zoomView } from '../src/editor/view';
 
 const online = globalThis.fetch;
 globalThis.fetch = () => Promise.reject(new TypeError('Failed to fetch'));
@@ -238,5 +238,17 @@ describe('the view', () => {
     const v = { tx: 34, ty: 101, scale: 1 };
     assert.deepEqual(revealView(v, { x: 300, y: 200, w: 200, h: 100 }, stage), v);
     assert.ok(revealView(v, { x: 300, y: 1200, w: 200, h: 100 }, stage).ty < -400);
+  });
+  it('zooms out for something that is too large to be seen at once', () => {
+    const near = { tx: -600, ty: -400, scale: 3 };
+    const box = { x: 220, y: 480, w: 480, h: 270 };
+    const next = revealView(fitView(near, box, stage, 1), box, stage);
+    assert.ok(next.scale > 1 && next.scale < 3, String(next.scale));
+    assert.ok(next.tx + box.x * next.scale >= 0 && next.tx + (box.x + box.w) * next.scale <= stage.w, 'fits from left to right');
+    assert.ok(next.ty + box.y * next.scale >= stage.top && next.ty + (box.y + box.h) * next.scale <= stage.h - stage.bottom, 'fits from top to bottom');
+    assert.equal(fitView(near, { x: 0, y: 0, w: 1190, h: 1540 }, stage, 1).scale, 1, 'no further than usual');
+    assert.equal(fitView({ ...near, scale: 0.6 }, { x: 0, y: 0, w: 1190, h: 1540 }, stage, 1).scale, 0.6, 'never zooms in');
+    const small = { x: 300, y: 300, w: 60, h: 40 };
+    assert.equal(fitView(near, small, stage, 1), near, 'leaves the zoom alone when it fits');
   });
 });

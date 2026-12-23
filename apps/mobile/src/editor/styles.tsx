@@ -44,7 +44,7 @@ const NAMES: Record<string, string> = {
   '#d5e4ff': 'Light blue',
   '#e9ddff': 'Lilac',
 };
-export const colorName = (color: string): string => NAMES[color] ?? 'Colour';
+export const colorName = (color: string): string => NAMES[color] ?? 'Color';
 
 /** A dot of colour. The one in use has a ring. */
 export function Swatch({ color, size = 22, on }: { color: string; size?: number; on?: boolean }) {
@@ -58,7 +58,7 @@ export function Swatch({ color, size = 22, on }: { color: string; size?: number;
 /** All colours of a kind. With `clear`, there is a way to have none. */
 export function openColors(anchor: ViewInstance, name: PaletteName, value: string | null, pick: (color: string) => void, clear?: () => void): void {
   openPopover(anchor, (close) => (
-    <View role="radiogroup" aria-label="Colours" style={{ flexDirection: 'row', flexWrap: 'wrap', width: name === 'pen' ? 152 : 236, padding: 10 }}>
+    <View role="radiogroup" aria-label="Colors" style={{ flexDirection: 'row', flexWrap: 'wrap', width: name === 'pen' ? 152 : 236, padding: 10 }}>
       {COLORS[name].map((color) => (
         <Press
           key={color}

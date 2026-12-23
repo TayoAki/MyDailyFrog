@@ -48,5 +48,5 @@ export function putOnPage(editor: Editor, draft: Draft): void {
   const added = placed.elements.filter((el) => el.pageId === placed.pageId);
   editor.select(added.map((el) => el.id));
   const box = selectionBounds(added);
-  if (box) editor.reveal(box);
+  if (box) editor.reveal(box, true);
 }

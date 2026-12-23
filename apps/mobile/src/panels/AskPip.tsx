@@ -11,6 +11,7 @@ import type { Editor } from '@/editor/editor';
 import { usePage } from '@/editor/useEditor';
 import { pickFiles, type FileFrom } from '@/lib/attachments';
 import { family } from '@/lib/family';
+import { DISMISS_KEYBOARD } from '@/lib/keyboard';
 import { useLayout } from '@/lib/layout';
 import { hasCamera } from '@/lib/pictures';
 import { Button, IconButton, LinkButton, Spinner } from '@/ui/Button';
@@ -109,7 +110,7 @@ function Talk({ editor, close }: { editor: Editor; close: () => void }) {
         onContentSizeChange={follow}
         onLayout={follow}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag">
+        keyboardDismissMode={DISMISS_KEYBOARD}>
         <View onLayout={(e) => setRoom(Math.round(e.nativeEvent.layout.width))}>
           {messages?.map((m, i) => (m.role === 'user' ? <Asked key={m.id} text={m.text} files={m.attachments} whole={m.pageId === null} /> : <Answer key={m.id} message={m} question={messages[i - 1]?.text ?? ''} editor={editor} chat={chat} room={room} />))}
           {pending ? (

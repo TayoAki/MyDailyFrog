@@ -9,6 +9,7 @@ import { Cover } from '@/draw/Cover';
 import { imagesAt } from '@/draw/images';
 import { isMac, useKeys, useNow, useSettled } from '@/lib/hooks';
 import { useInsets } from '@/lib/insets';
+import { DISMISS_KEYBOARD } from '@/lib/keyboard';
 import { useLayout } from '@/lib/layout';
 import { openPage } from '@/lib/open';
 import { Avatar } from '@/ui/Avatar';
@@ -318,7 +319,7 @@ export function Shelf() {
         ListEmptyComponent={!loaded ? <Spinner label="Opening your shelf…" /> : q && (found.length || hits.q !== q) ? undefined : <Empty tab={tab} query={q} />}
         contentContainerStyle={{ paddingHorizontal: side, paddingBottom: insets.bottom + 40 }}
         keyboardShouldPersistTaps="handled"
-        keyboardDismissMode="on-drag"
+        keyboardDismissMode={DISMISS_KEYBOARD}
         refreshControl={
           <RefreshControl
             refreshing={pulling}

@@ -51,13 +51,16 @@ function onSummary(summary: NotebookSummary): void {
   if (known) patch(summary.id, summary);
 }
 
-export function acquire(id: Id, from?: Remote): Notebook {
+export function acquire(id: Id, from: Remote = remote(placeOf(id))): Notebook {
   let entry = open.get(id);
   if (!entry) {
-    const notebook = new Notebook(id, from ?? remote(placeOf(id)), onSummary);
+    const notebook = new Notebook(id, from, onSummary);
     entry = { notebook, users: 0, opening: notebook.open() };
     open.set(id, entry);
     watch();
+  } else if (entry.notebook.remote.link) {
+    // Opened from a link before. Meanwhile the person may have signed in or put it on their shelf.
+    entry.notebook.remote = from;
   }
   entry.users++;
   return entry.notebook;
@@ -222,8 +225,8 @@ async function enter(): Promise<void> {
   if (useSession.getState().own) connect('own');
   void refreshShelf();
   void refreshNotifications();
-  for (const id of await unsentNotebooks()) {
-    acquire(id);
+  for (const { id, link } of await unsentNotebooks()) {
+    acquire(id, link ? { ...remote('cloud'), link } : undefined);
     release(id);
   }
 }

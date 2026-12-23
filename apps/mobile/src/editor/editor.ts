@@ -94,8 +94,8 @@ export class Editor {
   readonly store: StoreApi<EditorState>;
   /** Shows the stroke that is being drawn. Set by whatever draws the page. */
   paintInk: (stroke: LiveStroke | null) => void = () => {};
-  /** Scrolls to something on the page. Set by the stage. */
-  reveal: (box: Box) => void = () => {};
+  /** Scrolls to something on the page, and with `whole` zooms out until it fits. Set by the stage. */
+  reveal: (box: Box, whole?: boolean) => void = () => {};
   /** The middle of what can be seen. Set by the stage. */
   middle: () => Point = () => ({ x: PAGE_W / 2, y: 400 });
   /** Opens the address of a source. */
@@ -680,7 +680,7 @@ export class Editor {
     }
     this.finish();
     this.add(copies);
-    this.reveal(selectionBounds(copies)!);
+    this.reveal(selectionBounds(copies)!, true);
   }
 
   /** Text from elsewhere becomes a box. */
@@ -703,7 +703,10 @@ export class Editor {
     const w = Math.max(24, picture.width * k);
     const h = Math.max(24, picture.height * k);
     this.finish();
-    this.add([{ ...this.base(onPaper({ x: at.x - w / 2, y: at.y - h / 2, w, h })), type: 'image', src, alt: picture.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 200) || undefined }]);
+    // Two pictures in the same spot would look like one.
+    let [x, y] = [at.x - w / 2, at.y - h / 2];
+    while (this.elements.some((el) => el.type === 'image' && Math.abs(el.x - x) < 8 && Math.abs(el.y - y) < 8)) [x, y] = [x + 26, y + 26];
+    this.add([{ ...this.base(onPaper({ x, y, w, h })), type: 'image', src, alt: picture.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 200) || undefined }]);
   }
 
   // Undo

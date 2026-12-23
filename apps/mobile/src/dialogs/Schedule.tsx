@@ -135,7 +135,8 @@ function Form({ start, others, onList, onDone }: { start: Start; others: number;
       footer={
         <>
           {others ? <LinkButton label={`Your tasks (${others})`} color={colors.muted} onPress={onList} style={{ marginRight: 'auto', alignSelf: 'center' }} /> : null}
-          <Button label="Cancel" onPress={onDone} />
+          {/* On a phone there is no room for it, and a cross to close. */}
+          {compact && others ? null : <Button label="Cancel" onPress={onDone} />}
           <Button kind="primary" label="Save schedule" busy={busy} disabled={task.trim().length < 3} onPress={saveIt} style={{ minWidth: compact ? 0 : 192 }} />
         </>
       }>

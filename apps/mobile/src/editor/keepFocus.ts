@@ -1,2 +1,2 @@
-/** Phones keep the keyboard open by themselves. See `keepFocus.web.ts`. */
-export function useKeepFocus(_node: unknown): void {}
+/** Buttons do not take the keyboard on phones and tablets. */
+export function useKeepFocus(_node: unknown, _writing = false): void {}

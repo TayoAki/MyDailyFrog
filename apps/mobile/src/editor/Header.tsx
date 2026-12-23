@@ -13,7 +13,7 @@ import { openShelf } from '@/lib/open';
 import { openAccountMenu, useUnread } from '@/shelf/accountMenu';
 import { openNotebookMenu } from '@/shelf/notebookMenu';
 import { Avatar } from '@/ui/Avatar';
-import { Button, IconButton } from '@/ui/Button';
+import { Button, IconButton, LinkButton } from '@/ui/Button';
 import { Icon } from '@/ui/Icon';
 import { openMenu } from '@/ui/Menu';
 import { toast } from '@/ui/overlay';
@@ -108,6 +108,7 @@ export function Header({ editor, onKeep }: HeaderProps) {
 
   const menu = () => title.current && item && openNotebookMenu(title.current, item, 'start');
   const share = summary?.role === 'owner' ? () => shareNotebook(summary) : null;
+  const keepLabel = user ? 'Add to my shelf' : 'Sign in to keep it';
   const top = { backgroundColor: colors.white, borderBottomWidth: 1, borderColor: '#e6ebe4', paddingTop: insets.top, zIndex: 2 } as const;
 
   if (size === 'compact') {
@@ -140,6 +141,14 @@ export function Header({ editor, onKeep }: HeaderProps) {
             <Icon name="sparkle" size={20} color={colors.white} />
           </Press>
         </View>
+        {onKeep ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, height: 44, paddingLeft: 16 + insets.left, paddingRight: 16 + insets.right, backgroundColor: colors.mint }}>
+            <T size={14} numberOfLines={1} selectable={false} style={{ flexShrink: 1 }}>
+              Shared with you
+            </T>
+            <LinkButton size={14} label={keepLabel} onPress={onKeep} style={{ alignSelf: 'center' }} />
+          </View>
+        ) : null}
       </View>
     );
   }
@@ -148,12 +157,20 @@ export function Header({ editor, onKeep }: HeaderProps) {
   return (
     <View style={top}>
       <View style={{ height: 82, flexDirection: 'row', alignItems: 'center', gap: 11, paddingLeft: insets.left + (roomy ? 30 : 16), paddingRight: insets.right + (roomy ? 32 : 18) }}>
-        <Press tip="Back to the shelf" onPress={openShelf} hover={{ opacity: 0.7 }} style={{ flexDirection: 'row', alignItems: 'center', height: 44 }}>
-          <Icon name="left" size={20} />
-          <T size={18} selectable={false}>
-            Shelf{roomy ? ' /' : ''}
-          </T>
-        </Press>
+        {user ? (
+          <Press tip="Back to the shelf" onPress={openShelf} hover={{ opacity: 0.7 }} style={{ flexDirection: 'row', alignItems: 'center', height: 44 }}>
+            <Icon name="left" size={20} />
+            <T size={18} selectable={false}>
+              Shelf{roomy ? ' /' : ''}
+            </T>
+          </Press>
+        ) : (
+          <Press aria-label="My Daily Frog, start page" onPress={openShelf} hover={{ opacity: 0.7 }} style={{ height: 44, justifyContent: 'center' }}>
+            <T font="serif" bold size={roomy ? 24 : 20} selectable={false}>
+              My Daily Frog
+            </T>
+          </Press>
+        )}
         <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: roomy ? 34 : 14, paddingLeft: roomy ? 40 : 10 }}>
           <Press ref={title} disabled={!item} aria-haspopup="menu" aria-label={`Options for ${name}`} onPress={menu} hover={{ backgroundColor: '#eef4e9' }} style={{ flexDirection: 'row', alignItems: 'center', gap: 4, height: 44, borderRadius: 11, paddingHorizontal: 8, marginLeft: -8, opacity: 1, flexShrink: 1 }}>
             <T heading={1} bold size={18} numberOfLines={1} selectable={false} style={{ flexShrink: 1 }}>
@@ -167,7 +184,7 @@ export function Header({ editor, onKeep }: HeaderProps) {
         </View>
         {user && canEdit ? <VoiceButton editor={editor} look={roomy ? 'wide' : 'icon'} /> : null}
         {share ? roomy ? <Button label="Share" onPress={share} style={{ minWidth: 90 }} /> : <IconButton icon="share" tip="Share" onPress={share} /> : null}
-        {onKeep ? <Button label={user ? 'Add to my shelf' : 'Sign in to keep it'} onPress={onKeep} /> : null}
+        {onKeep ? <Button label={keepLabel} onPress={onKeep} /> : null}
         <Button kind="primary" icon="sparkle" label="Ask Pip" aria-pressed={panel === 'pip'} onPress={() => editor.setPanel(panel === 'pip' ? null : 'pip')} style={{ paddingHorizontal: 17 }} />
         {user ? (
           <Press ref={avatar} tip={unread ? `Your account, ${unread} new messages` : 'Your account'} aria-haspopup="menu" onPress={() => avatar.current && openAccountMenu(avatar.current)} style={{ borderRadius: 24, marginLeft: 2 }}>

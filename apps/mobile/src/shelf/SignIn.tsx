@@ -18,7 +18,7 @@ type Step = 'email' | 'code' | 'server';
 
 const words = (error: unknown): string => (error instanceof ApiError ? (error.code === 'cancelled' ? '' : error.message) : 'Something went wrong. Try again.');
 
-export function SignIn({ note }: { note?: string }) {
+export function SignIn({ note, onSkip }: { note?: string; onSkip?: () => void }) {
   const { compact } = useLayout();
   const insets = useInsets();
   const config = useSession((s) => s.config);
@@ -196,6 +196,7 @@ export function SignIn({ note }: { note?: string }) {
             <Problem>{problem}</Problem>
             {!config && !reachable && step === 'email' && !problem ? <Problem>{`The server at ${base} did not answer.`}</Problem> : null}
           </View>
+          {step === 'email' && onSkip ? <LinkButton label="Not now" size={15} style={{ alignSelf: 'center', marginTop: 20 }} onPress={onSkip} /> : null}
           {step === 'email' && (Platform.OS !== 'web' || !reachable) ? <LinkButton label="Use another server" size={15} color={colors.muted} style={{ alignSelf: 'center', marginTop: 20 }} onPress={() => (setAddress(base), setProblem(''), setStep('server'))} /> : null}
         </View>
       </ScrollView>

@@ -82,7 +82,7 @@ function useCamera(editor: Editor, camera: Camera, pageId: string | null, templa
   }, [editor, camera, pageId, template, size, top, bottom]);
 
   useEffect(() => {
-    editor.reveal = (box) => camera.reveal(box);
+    editor.reveal = (box, whole) => camera.reveal(box, whole);
     editor.middle = () => camera.middle();
   }, [editor, camera]);
 }

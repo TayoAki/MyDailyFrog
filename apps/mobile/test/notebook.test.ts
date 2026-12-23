@@ -122,7 +122,7 @@ describe('without a connection', () => {
     await a.sync();
     assert.equal(a.state.saving, 'offline');
     await a.close();
-    assert.deepEqual(await unsentNotebooks(), [id]);
+    assert.deepEqual(await unsentNotebooks(), [{ id, link: null }]);
 
     const again = await device(id);
     assert.deepEqual(texts(again, p.id), ['on the train']);

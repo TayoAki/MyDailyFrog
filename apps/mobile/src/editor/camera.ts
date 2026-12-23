@@ -1,6 +1,6 @@
 import type { Box, Point } from '@frog/core';
 import { cancelAnimation, Easing, makeMutable, withDecay, withTiming } from 'react-native-reanimated';
-import { clampView, MAX_SCALE, revealView, zoomView, type Stage, type View } from './view';
+import { clampView, fitView, MAX_SCALE, revealView, zoomView, type Stage, type View } from './view';
 
 /** Lets the paper roll on after a flick. */
 export function fling({ tx, ty, scale, stage }: Pick<Camera, 'tx' | 'ty' | 'scale' | 'stage'>, vx: number, vy: number): void {
@@ -70,10 +70,12 @@ export class Camera {
     if (next) this.glide(zoomView(v, next, w / 2, h / 2, this.stage.value, this.least.value), 160);
   }
 
-  reveal(box: Box): void {
+  /** Brings something into sight. With `whole` it also zooms out when it is too large to be seen at once. */
+  reveal(box: Box, whole = false): void {
     const v = this.view;
-    const next = revealView(v, box, this.stage.value);
-    if (Math.abs(next.tx - v.tx) > 1 || Math.abs(next.ty - v.ty) > 1) this.glide(next);
+    const stage = this.stage.value;
+    const next = revealView(whole ? fitView(v, box, stage, this.home.scale) : v, box, stage);
+    if (Math.abs(next.tx - v.tx) > 1 || Math.abs(next.ty - v.ty) > 1 || next.scale !== v.scale) this.glide(next);
   }
 
   toPage(x: number, y: number): Point {

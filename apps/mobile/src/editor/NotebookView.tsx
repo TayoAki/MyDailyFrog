@@ -2,6 +2,7 @@ import { colors, type Id } from '@frog/core';
 import { useEffect, useState } from 'react';
 import { BackHandler, KeyboardAvoidingView, Linking, Platform, View } from 'react-native';
 import type { Notebook } from '@/data/notebook';
+import { useSession } from '@/data/session';
 import { useBook } from '@/data/useNotebook';
 import { leaveVoice, voiceOf } from '@/data/voice';
 import { useTitle } from '@/lib/hooks';
@@ -28,6 +29,7 @@ import { useEditor, usePage } from './useEditor';
 
 /** Says why there is no notebook to see. */
 export function Nothing({ title, body, action }: { title: string; body: string; action?: { label: string; run: () => void } }) {
+  const signedIn = useSession((s) => s.phase === 'in');
   return (
     <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 28, gap: 10, backgroundColor: colors.shelf }}>
       <Pip size={120} />
@@ -39,7 +41,7 @@ export function Nothing({ title, body, action }: { title: string; body: string; 
       </T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, marginTop: 14 }}>
         {action ? <Button kind="primary" label={action.label} onPress={action.run} /> : null}
-        <Button label="Back to the shelf" onPress={openShelf} />
+        <Button label={signedIn ? 'Back to the shelf' : 'Go to My Daily Frog'} onPress={openShelf} />
       </View>
     </View>
   );

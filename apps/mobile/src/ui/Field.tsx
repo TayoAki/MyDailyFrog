@@ -93,7 +93,7 @@ export function Input({ name, icon, after, box, invalid, style, grow, multiline 
         // A text field in a browser keeps its height. The same words behind it make the room.
         <View style={{ flex: 1, minWidth: 0, maxHeight: grow }}>
           <T aria-hidden selectable={false} style={[look, { opacity: 0 }]}>
-            {`${rest.value ?? ''}\u200b`}
+            {`${rest.value || (rest.placeholder ?? '')}\u200b`}
           </T>
           {field}
         </View>

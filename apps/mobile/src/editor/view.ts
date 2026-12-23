@@ -56,9 +56,19 @@ export function homeView(stage: Stage, template: string, elements: PageElement[]
   return clampView({ tx: stage.w / 2 - (span.x + span.w / 2) * scale, ty: stage.top, scale }, stage);
 }
 
+const PAD = 40;
+
+/** Zooms out when a box does not fit as a whole, but never further than the page is usually shown. */
+export function fitView(v: View, box: Box, stage: Stage, least: number): View {
+  const room = { w: stage.w - PAD * 2, h: stage.h - stage.top - stage.bottom - PAD * 2 };
+  const scale = Math.max(Math.min(v.scale, room.w / box.w, room.h / box.h), Math.min(v.scale, least));
+  if (scale > v.scale * 0.99) return v;
+  return zoomView(v, scale, stage.w / 2, stage.top + (stage.h - stage.top - stage.bottom) / 2, stage, scale);
+}
+
 /** Moves the view as little as needed to bring a box into sight. */
 export function revealView(v: View, box: Box, stage: Stage): View {
-  const pad = 40;
+  const pad = PAD;
   const top = v.ty + box.y * v.scale - pad;
   const bottom = v.ty + (box.y + box.h) * v.scale + pad;
   let ty = v.ty;

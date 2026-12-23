@@ -37,7 +37,11 @@ export default function Root() {
     <GestureHandlerRootView style={{ flex: 1, backgroundColor: colors.shelf }}>
       <SafeAreaProvider>
         <StatusBar style="dark" />
-        <Stack screenOptions={{ headerShown: false, title: 'My Daily Frog', contentStyle: { backgroundColor: colors.shelf } }} />
+        <Stack screenOptions={{ headerShown: false, title: 'My Daily Frog', contentStyle: { backgroundColor: colors.shelf } }}>
+          {/* Swiping from the edge would leave the notebook in the middle of a line. */}
+          <Stack.Screen name="n/[id]" options={{ gestureEnabled: false }} />
+          <Stack.Screen name="s/[token]" options={{ gestureEnabled: false }} />
+        </Stack>
         <Overlays />
       </SafeAreaProvider>
     </GestureHandlerRootView>

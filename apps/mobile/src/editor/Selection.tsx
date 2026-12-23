@@ -78,7 +78,7 @@ function Bar({ editor, camera, selected, box, tight }: { editor: Editor; camera:
   const { tx, ty, scale, stage } = camera;
   const size = useSharedValue({ w: 0, h: 46 });
   const node = useRef<ViewInstance>(null);
-  useKeepFocus(node);
+  useKeepFocus(node, true);
   const { x, y, w, h } = box;
   const place = useAnimatedStyle(() => {
     const s = stage.value;
@@ -126,7 +126,7 @@ function Bar({ editor, camera, selected, box, tight }: { editor: Editor; camera:
         place,
       ]}>
       {colorful ? (
-        <Tool tip="Colour" wide={42} onPress={(a) => openColors(a, palette, colorOf(colorful), (c) => editor.recolor(c))}>
+        <Tool tip="Color" wide={42} onPress={(a) => openColors(a, palette, colorOf(colorful), (c) => editor.recolor(c))}>
           <Swatch color={colorOf(colorful)} size={21} />
         </Tool>
       ) : null}
@@ -176,7 +176,7 @@ function Bar({ editor, camera, selected, box, tight }: { editor: Editor; camera:
           <Icon name="external" size={20} />
         </Tool>
       ) : null}
-      <View style={{ width: 1, height: 24, backgroundColor: '#e1e7df', marginHorizontal: 3 }} />
+      {colorful ? <View style={{ width: 1, height: 24, backgroundColor: '#e1e7df', marginHorizontal: 3 }} /> : null}
       {tight ? null : (
         <Tool tip="Duplicate" onPress={() => editor.duplicate()}>
           <Icon name="copy" size={20} />

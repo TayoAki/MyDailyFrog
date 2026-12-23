@@ -24,18 +24,32 @@ const RISE = web
   : { entering: FadeInDown.duration(200) };
 const FILL = { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 } as const;
 
+/** Open menus, with what had the keyboard before them. */
+const menus = new Map<HTMLElement, HTMLElement | null>();
+
 /** Keeps the keyboard inside the topmost layer in a browser, and gives focus back afterwards. */
 function useFocusTrap(node: React.RefObject<ViewInstance | null>, top: boolean, kind: Layer['kind']): void {
+  // Asked while rendering, because a field with autoFocus takes the keyboard right after.
+  const [before] = useState(() => {
+    if (!web) return null;
+    const now = document.activeElement as HTMLElement | null;
+    // A dialog opened from a menu goes back to where the menu came from.
+    for (const [menu, origin] of menus) if (menu.contains(now)) return origin;
+    return now;
+  });
   useEffect(() => {
-    if (!web) return;
-    const before = document.activeElement as HTMLElement | null;
     const box = node.current as unknown as HTMLElement | null;
-    // A field with autoFocus has already taken it.
-    if (box && !box.contains(document.activeElement)) box.focus({ preventScroll: true });
+    if (!web || !box) return;
+    if (kind === 'menu') menus.set(box, before);
+    if (!box.contains(document.activeElement)) box.focus({ preventScroll: true });
     return () => {
+      menus.delete(box);
+      const now = document.activeElement;
+      // The dialog that this menu opened may have the keyboard by now.
+      if (now && now !== document.body && !box.contains(now)) return;
       if (before?.isConnected && before !== document.body) before.focus({ preventScroll: true });
     };
-  }, [node]);
+  }, [node, kind, before]);
   useEffect(() => {
     if (!web || !top) return;
     const box = node.current as unknown as HTMLElement | null;

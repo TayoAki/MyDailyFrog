@@ -30,6 +30,8 @@ interface Meta {
   pages: Page[];
   /** Set while the server does not know this notebook yet. */
   create: NewNotebook | null;
+  /** Set for somebody who only has a link to it. */
+  link?: string | null;
 }
 
 /** `at` says when, and tells apart an edit that was sent from one made in the meantime. */
@@ -192,7 +194,7 @@ export class Notebook {
     const s = this.state;
     if (!s.summary || !(meta || dirty || files || pages.size)) return this.diskWork;
     const out: Record<string, unknown> = {};
-    if (meta || pages.size) out[`${this.key}meta`] = { rev: this.rev, summary: s.summary, pages: s.pages, create: this.create } satisfies Meta;
+    if (meta || pages.size) out[`${this.key}meta`] = { rev: this.rev, summary: s.summary, pages: s.pages, create: this.create, link: this.remote.link } satisfies Meta;
     if (dirty) out[`${this.key}dirty`] = [...this.dirty];
     if (files) out[`${this.key}files`] = this.files;
     const kept = new Set(s.pages.map((p) => p.id));
@@ -560,15 +562,16 @@ export class Notebook {
   }
 }
 
-/** Ids of notebooks with edits that never reached the server, for example after a crash. */
-export async function unsentNotebooks(): Promise<Id[]> {
-  const out: Id[] = [];
+/** Notebooks with edits that never reached the server, for example after a crash. */
+export async function unsentNotebooks(): Promise<{ id: Id; link: string | null }[]> {
+  const out: { id: Id; link: string | null }[] = [];
   for (const key of await keys('nb/')) {
     const [, id, part] = key.split('/');
-    if (part === 'dirty' && (await load<unknown[]>(key))?.length) out.push(id!);
-    if (part === 'meta' && (await load<Meta>(key))?.create) out.push(id!);
+    if (part !== 'meta') continue;
+    const meta = await load<Meta>(key);
+    if (meta?.create || (await load<unknown[]>(`nb/${id}/dirty`))?.length) out.push({ id: id!, link: meta?.link ?? null });
   }
-  return [...new Set(out)];
+  return out;
 }
 
 export async function forgetNotebook(id: Id): Promise<void> {
