@@ -1,0 +1,320 @@
+import { newId, type Id, type LiveEvent, type NewNotebook, type Notification, type NotebookSummary } from '@frog/core';
+import NetInfo from '@react-native-community/netinfo';
+import { AppState, Platform } from 'react-native';
+import { create } from 'zustand';
+import { load, save } from '@/lib/kv';
+import { api, ApiError, type Remote } from './api';
+import { openFiles } from './files';
+import { Live } from './live';
+import { forgetNotebook, Notebook, unsentNotebooks } from './notebook';
+import { onSession, remote, setOwn, useSession, type OwnServer, type Place } from './session';
+
+export interface ShelfItem extends NotebookSummary {
+  place: Place;
+}
+
+interface Library {
+  items: ShelfItem[];
+  /** False until there is something to show, from this device or from the server. */
+  loaded: boolean;
+  offline: boolean;
+  /** The person's own server did not answer or refused the token. */
+  ownProblem: string | null;
+  notifications: Notification[];
+}
+
+const NOTHING: Library = { items: [], loaded: false, offline: false, ownProblem: null, notifications: [] };
+export const useLibrary = create<Library>(() => NOTHING);
+const { getState: get, setState: set } = useLibrary;
+
+const store = () => void save({ 'shelf/items': get().items });
+const setItems = (items: ShelfItem[]): void => {
+  set({ items });
+  store();
+};
+const patch = (id: Id, change: Partial<ShelfItem>): void => setItems(get().items.map((n) => (n.id === id ? { ...n, ...change } : n)));
+
+export const placeOf = (id: Id): Place => get().items.find((n) => n.id === id)?.place ?? 'cloud';
+
+// Open notebooks. Several parts of the app can use the same one, and it stays until its edits are sent.
+
+const open = new Map<Id, { notebook: Notebook; users: number; opening: Promise<void> }>();
+const lives = new Map<Place, Live>();
+
+function watch(): void {
+  for (const [place, live] of lives) live.watch([...open.keys()].filter((id) => placeOf(id) === place));
+}
+
+function onSummary(summary: NotebookSummary): void {
+  const known = get().items.find((n) => n.id === summary.id);
+  if (known) patch(summary.id, summary);
+}
+
+export function acquire(id: Id, from?: Remote): Notebook {
+  let entry = open.get(id);
+  if (!entry) {
+    const notebook = new Notebook(id, from ?? remote(placeOf(id)), onSummary);
+    entry = { notebook, users: 0, opening: notebook.open() };
+    open.set(id, entry);
+    watch();
+  }
+  entry.users++;
+  return entry.notebook;
+}
+
+export function release(id: Id): void {
+  const entry = open.get(id);
+  if (!entry || --entry.users > 0) return;
+  void (async () => {
+    await entry.opening;
+    if (entry.notebook.unsent) await entry.notebook.sync();
+    if (entry.users > 0) return;
+    open.delete(id);
+    watch();
+    await entry.notebook.close();
+    if (entry.notebook.state.status === 'missing') await forgetNotebook(id);
+  })();
+}
+
+/** Opens a notebook for a moment, for a change made from the shelf. */
+export async function withNotebook(id: Id, run: (notebook: Notebook) => void): Promise<void> {
+  const notebook = acquire(id);
+  await open.get(id)!.opening;
+  run(notebook);
+  release(id);
+}
+
+// The shelf
+
+let refreshing: Promise<void> | null = null;
+
+export function refreshShelf(): Promise<void> {
+  refreshing ??= pull().finally(() => (refreshing = null));
+  return refreshing;
+}
+
+async function pull(): Promise<void> {
+  const places: Place[] = useSession.getState().own ? ['cloud', 'own'] : ['cloud'];
+  const answers = await Promise.all(places.map((p) => api.shelf(remote(p)).catch((e: ApiError) => e)));
+  if (useSession.getState().phase !== 'in') return;
+  let items = get().items.filter((n) => places.includes(n.place));
+  places.forEach((place, i) => {
+    const answer = answers[i]!;
+    if (answer instanceof Error) return;
+    const mine = new Map(items.map((n) => [n.id, n]));
+    // Notebooks made while offline are not on the server yet.
+    const waiting = items.filter((n) => n.place === place && n.rev === 0 && !answer.some((a) => a.id === n.id));
+    items = [
+      ...items.filter((n) => n.place !== place),
+      ...waiting,
+      ...answer.map((n) => {
+        const known = mine.get(n.id);
+        // A change that is still on its way, such as a new title, should not flicker back.
+        const local = open.get(n.id)?.notebook;
+        const keep = known && local?.unsent ? { title: known.title, cover: known.cover, updatedAt: Math.max(known.updatedAt, n.updatedAt) } : {};
+        return { ...n, ...keep, place };
+      }),
+    ];
+  });
+  const own = answers[1];
+  set({ loaded: true, offline: answers[0] instanceof ApiError && answers[0].offline, ownProblem: own instanceof Error ? own.message : null });
+  setItems(items);
+}
+
+async function refreshNotifications(): Promise<void> {
+  try {
+    const own = useSession.getState().own;
+    const lists = await Promise.all([api.notifications(remote('cloud')), own ? api.notifications(remote('own')).catch(() => []) : []]);
+    set({ notifications: lists.flat().sort((a, b) => b.createdAt - a.createdAt) });
+  } catch {
+    // They will come with the next refresh.
+  }
+}
+
+export async function readNotifications(): Promise<void> {
+  if (!get().notifications.some((n) => !n.read)) return;
+  set({ notifications: get().notifications.map((n) => ({ ...n, read: true })) });
+  await Promise.all([api.readNotifications(remote('cloud')), useSession.getState().own ? api.readNotifications(remote('own')) : null]).catch(() => {});
+}
+
+type Notify = (note: { title: string; body: string; notebookId: Id | null; pageId: Id | null }) => void;
+let notify: Notify = () => {};
+/** Shows news from the server inside the app. */
+export function onNotification(run: Notify): void {
+  notify = run;
+}
+
+function onLive(event: LiveEvent): void {
+  switch (event.type) {
+    case 'notebook':
+      open.get(event.id)?.notebook.poke(event.rev);
+      break;
+    case 'shelf':
+      void refreshShelf();
+      break;
+    case 'notification':
+      notify(event);
+      void refreshNotifications();
+      break;
+    case 'closed':
+      void open.get(event.id)?.notebook.sync();
+      void refreshShelf();
+      break;
+  }
+}
+
+function connect(place: Place): void {
+  lives.get(place)?.stop();
+  lives.set(
+    place,
+    new Live(remote(place), onLive, () => {
+      for (const { notebook } of open.values()) if (!notebook.remote.link) void notebook.sync();
+      void refreshShelf();
+      void refreshNotifications();
+    }),
+  );
+  watch();
+}
+
+/** Something may have changed while nobody was looking. */
+export function wake(): void {
+  for (const live of lives.values()) live.wake();
+  for (const { notebook } of open.values()) void notebook.sync();
+  if (useSession.getState().phase === 'in') void refreshShelf();
+}
+
+export async function startLibrary(): Promise<void> {
+  await openFiles().catch(() => {});
+  onSession((event) => {
+    if (event === 'in') void enter();
+    else {
+      for (const live of lives.values()) live.stop();
+      lives.clear();
+      for (const { notebook } of open.values()) void notebook.close();
+      open.clear();
+      set(NOTHING);
+    }
+  });
+  let active = true;
+  AppState.addEventListener('change', (state) => {
+    if (state === 'active' && !active) wake();
+    if (state === 'background') for (const { notebook } of open.values()) void notebook.writeDisk();
+    active = state === 'active';
+  });
+  let connected = true;
+  NetInfo.addEventListener((state) => {
+    const now = state.isConnected !== false;
+    if (now && !connected) wake();
+    connected = now;
+  });
+  // Where live updates cannot get through, for example behind a strict proxy, ask now and then.
+  setInterval(() => {
+    if (!active) return;
+    for (const [id, { notebook }] of open) if (notebook.remote.link || !lives.get(placeOf(id))?.connected) void notebook.sync();
+  }, 20_000);
+}
+
+async function enter(): Promise<void> {
+  const items = await load<ShelfItem[]>('shelf/items');
+  if (items && !get().loaded) set({ items, loaded: true });
+  connect('cloud');
+  if (useSession.getState().own) connect('own');
+  void refreshShelf();
+  void refreshNotifications();
+  for (const id of await unsentNotebooks()) {
+    acquire(id);
+    release(id);
+  }
+}
+
+// Changes from the shelf. They show at once and are taken back when the server refuses.
+
+async function attempt(id: Id, change: Partial<ShelfItem>, run: (r: Remote) => Promise<unknown>): Promise<void> {
+  const before = get().items;
+  patch(id, change);
+  try {
+    await run(remote(placeOf(id)));
+  } catch (error) {
+    set({ items: before });
+    store();
+    throw error;
+  }
+}
+
+export const setFavorite = (id: Id, favorite: boolean) => attempt(id, { favorite }, (r) => api.favorite(r, id, favorite));
+export const setTrashed = (id: Id, on: boolean) => attempt(id, { trashedAt: on ? Date.now() : null }, (r) => api.trash(r, id, on));
+
+export async function removeForever(id: Id): Promise<void> {
+  await api.deleteForever(remote(placeOf(id)), id);
+  setItems(get().items.filter((n) => n.id !== id));
+  await forgetNotebook(id);
+}
+
+export async function leave(id: Id): Promise<void> {
+  const r = remote(placeOf(id));
+  const email = placeOf(id) === 'own' ? useSession.getState().own!.email : useSession.getState().user!.email;
+  await api.removePerson(r, id, email);
+  setItems(get().items.filter((n) => n.id !== id));
+  await forgetNotebook(id);
+}
+
+export async function duplicate(id: Id): Promise<void> {
+  const place = placeOf(id);
+  // The copy is made on the server, so it has to know the latest edits.
+  await open.get(id)?.notebook.sync();
+  const copy = await api.duplicate(remote(place), id);
+  setItems([{ ...copy, place }, ...get().items]);
+}
+
+/** New notebooks go to the person's own server when one is connected. */
+export async function createNotebook(input: Omit<NewNotebook, 'id'>): Promise<Notebook> {
+  const { own, user } = useSession.getState();
+  const place: Place = own ? 'own' : 'cloud';
+  const full = { ...input, id: newId() };
+  const notebook = new Notebook(full.id, remote(place), onSummary);
+  const opening = notebook.begin(full, { id: user?.id ?? '', name: user?.name ?? '' });
+  open.set(full.id, { notebook, users: 1, opening });
+  setItems([{ ...notebook.state.summary!, place }, ...get().items]);
+  watch();
+  await opening;
+  return notebook;
+}
+
+export async function joinLink(token: string): Promise<Id> {
+  const notebook = await api.joinLink(remote('cloud'), token);
+  if (!get().items.some((n) => n.id === notebook.id)) setItems([{ ...notebook, place: 'cloud' }, ...get().items]);
+  return notebook.id;
+}
+
+export async function connectOwn(own: OwnServer): Promise<void> {
+  await setOwn(own);
+  connect('own');
+  await refreshShelf();
+}
+
+/** The notebooks stay on that server. They only leave this shelf. */
+export async function disconnectOwn(): Promise<void> {
+  lives.get('own')?.stop();
+  lives.delete('own');
+  for (const n of get().items) if (n.place === 'own') await forgetNotebook(n.id);
+  await setOwn(null);
+  set({ ownProblem: null });
+  setItems(get().items.filter((n) => n.place !== 'own'));
+}
+
+/** Live updates for somebody who opened a shared link. */
+export function followLink(r: Remote, notebook: Notebook): () => void {
+  const live = new Live(
+    r,
+    (event) => {
+      if (event.type === 'notebook') notebook.poke(event.rev);
+      if (event.type === 'closed') void notebook.sync();
+    },
+    () => void notebook.sync(),
+  );
+  live.watch([notebook.id]);
+  return () => live.stop();
+}
+
+/** How this device is named in the list of sessions. */
+export const deviceName = (): string => (Platform.OS === 'web' ? 'Browser' : Platform.OS === 'ios' ? 'iPhone or iPad' : 'Android');

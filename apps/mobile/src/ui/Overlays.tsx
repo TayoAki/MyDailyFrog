@@ -1,0 +1,195 @@
+import { colors } from '@frog/core';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { BackHandler, KeyboardAvoidingView, Platform, Pressable, View, type ViewInstance } from 'react-native';
+import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
+import { useInsets } from '@/lib/insets';
+import { useLayout } from '@/lib/layout';
+import { Icon } from './Icon';
+import { closeLayer, hideToast, useOverlays, type Layer } from './overlay';
+import { Press } from './Press';
+import { T } from './Text';
+
+const web = Platform.OS === 'web';
+const FILL = { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 } as const;
+
+/** Keeps the keyboard inside the topmost layer in a browser, and gives focus back afterwards. */
+function useFocusTrap(node: React.RefObject<ViewInstance | null>, top: boolean, kind: Layer['kind']): void {
+  useEffect(() => {
+    if (!web) return;
+    const before = document.activeElement as HTMLElement | null;
+    const box = node.current as unknown as HTMLElement | null;
+    // A field with autoFocus has already taken it.
+    if (box && !box.contains(document.activeElement)) box.focus({ preventScroll: true });
+    return () => {
+      if (before?.isConnected && before !== document.body) before.focus({ preventScroll: true });
+    };
+  }, [node]);
+  useEffect(() => {
+    if (!web || !top) return;
+    const box = node.current as unknown as HTMLElement | null;
+    const onKey = (e: KeyboardEvent) => {
+      if (!box || e.defaultPrevented) return;
+      const stops = [...box.querySelectorAll<HTMLElement>('button, a[href], input, textarea, select, [tabindex="0"]')].filter((el) => el.offsetParent !== null && el.getAttribute('aria-disabled') !== 'true');
+      if (!stops.length) return;
+      const at = stops.indexOf(document.activeElement as HTMLElement);
+      const arrow = kind === 'menu' && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && !(document.activeElement instanceof HTMLInputElement);
+      if (e.key !== 'Tab' && !arrow) return;
+      const back = e.key === 'ArrowUp' || (e.key === 'Tab' && e.shiftKey);
+      const next = back ? (at <= 0 ? stops.length - 1 : at - 1) : at === stops.length - 1 ? 0 : at + 1;
+      if (arrow || at === -1 || (back ? at === 0 : at === stops.length - 1)) {
+        e.preventDefault();
+        stops[next]!.focus();
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [node, top, kind]);
+}
+
+function DialogLayer({ layer, top }: { layer: Layer; top: boolean }) {
+  const { compact, height } = useLayout();
+  const insets = useInsets();
+  const box = useRef<ViewInstance>(null);
+  useFocusTrap(box, top, 'dialog');
+  const close = () => closeLayer(layer.id);
+  return (
+    <View style={FILL} aria-modal accessibilityViewIsModal onAccessibilityEscape={close} role="dialog">
+      <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={[FILL, { backgroundColor: colors.veil }]}>
+        <Pressable style={{ flex: 1 }} onPress={() => !layer.locked && close()} aria-label="Close" tabIndex={-1} />
+      </Animated.View>
+      <KeyboardAvoidingView behavior="padding" enabled={!web} pointerEvents="box-none" style={{ flex: 1, justifyContent: compact ? 'flex-end' : 'center', alignItems: 'center' }}>
+        <Animated.View entering={FadeInDown.duration(200)} exiting={FadeOut.duration(100)} pointerEvents="box-none" style={{ width: '100%', alignItems: 'center' }}>
+          <View
+            ref={box}
+            tabIndex={-1}
+            style={{
+              width: compact ? '100%' : 'auto',
+              maxWidth: '100%',
+              maxHeight: compact ? height - insets.top - 24 : height - 48,
+              backgroundColor: colors.white,
+              borderRadius: 26,
+              borderBottomLeftRadius: compact ? 0 : 26,
+              borderBottomRightRadius: compact ? 0 : 26,
+              paddingBottom: compact ? insets.bottom : 0,
+              overflow: 'hidden',
+              outlineWidth: 0,
+              boxShadow: '0 24px 60px rgba(16, 42, 32, 0.22)',
+            }}>
+            {layer.content(close)}
+          </View>
+        </Animated.View>
+      </KeyboardAvoidingView>
+    </View>
+  );
+}
+
+function MenuLayer({ layer, top }: { layer: Layer; top: boolean }) {
+  const { width, height } = useLayout();
+  const insets = useInsets();
+  const box = useRef<ViewInstance>(null);
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  useFocusTrap(box, top, 'menu');
+  const a = layer.anchor!;
+  const edge = 10;
+  const room = { below: height - insets.bottom - edge - (a.y + a.h + 6), above: a.y - 6 - insets.top - edge };
+  const wanted = size?.h ?? 0;
+  const below = wanted <= room.below || room.below >= room.above;
+  const maxHeight = Math.max(160, below ? room.below : room.above);
+  const w = size?.w ?? layer.width ?? 240;
+  const left = Math.max(edge + insets.left, Math.min(width - insets.right - edge - w, layer.align === 'end' ? a.x + a.w - w : a.x));
+  useLayoutEffect(() => {
+    // Measured before the first paint in a browser, so the menu does not jump.
+    box.current?.measure((_x, _y, mw, mh) => setSize({ w: mw, h: mh }));
+  }, []);
+  return (
+    <View style={FILL} accessibilityViewIsModal onAccessibilityEscape={() => closeLayer(layer.id)}>
+      <Pressable style={FILL} onPress={() => closeLayer(layer.id)} aria-label="Close" tabIndex={-1} />
+      <View
+        ref={box}
+        tabIndex={-1}
+        onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+        style={{
+          position: 'absolute',
+          left,
+          ...(below ? { top: a.y + a.h + 6 } : { bottom: height - a.y + 6 }),
+          width: layer.width,
+          minWidth: 180,
+          maxWidth: width - edge * 2,
+          maxHeight,
+          opacity: size ? 1 : 0,
+          backgroundColor: colors.white,
+          borderRadius: 14,
+          borderWidth: 1,
+          borderColor: '#dce4da',
+          boxShadow: '0 12px 34px rgba(16, 42, 32, 0.18)',
+          overflow: 'hidden',
+          outlineWidth: 0,
+        }}>
+        {layer.content(() => closeLayer(layer.id))}
+      </View>
+    </View>
+  );
+}
+
+/** Everything that floats above the screens. Rendered once, at the root. */
+export function Overlays() {
+  const layers = useOverlays((s) => s.layers);
+  const toasts = useOverlays((s) => s.toasts);
+  const insets = useInsets();
+  const top = layers.at(-1);
+
+  useEffect(() => {
+    if (!top) return;
+    const close = () => {
+      if (!top.locked) closeLayer(top.id);
+      return true;
+    };
+    if (!web) {
+      const back = BackHandler.addEventListener('hardwareBackPress', close);
+      return () => back.remove();
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      e.preventDefault();
+      close();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [top]);
+
+  return (
+    <>
+      {layers.map((l) => (l.kind === 'dialog' ? <DialogLayer key={l.id} layer={l} top={l === top} /> : <MenuLayer key={l.id} layer={l} top={l === top} />))}
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 22, alignItems: 'center', gap: 10 }} aria-live="polite">
+        {toasts.map((t) => (
+          <Animated.View key={t.id} entering={FadeInDown.duration(180)} exiting={FadeOut.duration(140)} style={{ maxWidth: 520 }}>
+            <View
+              role={t.tone === 'error' ? 'alert' : 'status'}
+              style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.ink, borderRadius: 14, paddingLeft: 16, paddingRight: 8, minHeight: 48, boxShadow: '0 10px 30px rgba(16, 42, 32, 0.28)' }}>
+              {t.tone === 'error' ? <Icon name="warning" size={20} color="#ffc9b5" /> : null}
+              <T size={15} line={21} color={colors.white} style={{ flexShrink: 1, paddingVertical: 12 }}>
+                {t.text}
+              </T>
+              {t.action ? (
+                <Press
+                  onPress={() => {
+                    hideToast(t.id);
+                    t.action!.run();
+                  }}
+                  style={{ paddingHorizontal: 12, height: 36, justifyContent: 'center', borderRadius: 10 }}
+                  hover={{ backgroundColor: 'rgba(255, 255, 255, 0.12)' }}>
+                  <T bold size={15} color="#c8ecad">
+                    {t.action.label}
+                  </T>
+                </Press>
+              ) : null}
+              <Press tip="Dismiss" onPress={() => hideToast(t.id)} style={{ width: 36, height: 36, alignItems: 'center', justifyContent: 'center' }}>
+                <Icon name="close" size={18} color="#a9bdb2" />
+              </Press>
+            </View>
+          </Animated.View>
+        ))}
+      </View>
+    </>
+  );
+}

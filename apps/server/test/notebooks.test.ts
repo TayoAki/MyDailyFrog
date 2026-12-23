@@ -94,6 +94,7 @@ describe('sync', () => {
     const search = async (q: string) => (await h.call('GET', `/api/search?q=${encodeURIComponent(q)}`, { token: ana })).body.results as { notebookId: string; excerpt: string }[];
     assert.equal((await search('HUMIDITY'))[0]!.notebookId, nb.id);
     assert.match((await search('80%'))[0]!.excerpt, /80% at dawn/);
+    assert.doesNotMatch((await search('humidity'))[0]!.excerpt, /Sticky note/);
     assert.equal((await search('8%a')).length, 0);
     const ben = await h.signIn('searcher@example.com');
     assert.equal((await h.call('GET', '/api/search?q=humidity', { token: ben })).body.results.length, 0);

@@ -1,0 +1,115 @@
+import { colors } from '@frog/core';
+import { useState } from 'react';
+import { View } from 'react-native';
+import { ApiError } from '@/data/api';
+import { connectOwn, disconnectOwn, useLibrary } from '@/data/library';
+import { cleanBase, testServer, useSession, type OwnServer } from '@/data/session';
+import { Button } from '@/ui/Button';
+import { confirm, Dialog } from '@/ui/Dialog';
+import { Input, Label, Problem } from '@/ui/Field';
+import { Icon } from '@/ui/Icon';
+import { openDialog, toast } from '@/ui/overlay';
+import { T } from '@/ui/Text';
+
+function Server({ close }: { close: () => void }) {
+  const own = useSession((s) => s.own);
+  const base = useSession((s) => s.base);
+  const trouble = useLibrary((s) => s.ownProblem);
+  const [address, setAddress] = useState(own?.base ?? '');
+  const [token, setToken] = useState(own?.token ?? '');
+  const [tested, setTested] = useState<{ own: OwnServer; notebooks: number } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [problem, setProblem] = useState('');
+  const changed = !own || address.trim().replace(/\/+$/, '') !== own.base || token.trim() !== own.token;
+
+  const test = async () => {
+    const url = cleanBase(address);
+    if (!url) return setProblem('Enter the address of your server, for example https://frog.example.com.');
+    if (!token.trim()) return setProblem('Enter an access token. Your server prints one when you run its token command.');
+    if (url === base) return setProblem('That is the server you are signed in to already.');
+    setBusy(true);
+    setProblem('');
+    try {
+      const result = await testServer(url, token.trim());
+      setAddress(result.own.base);
+      setTested(result);
+    } catch (error) {
+      setProblem(error instanceof ApiError ? error.message : 'Something went wrong. Try again.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const connect = async () => {
+    if (!tested) return;
+    setBusy(true);
+    await connectOwn(tested.own);
+    close();
+    toast('New notebooks will be kept on your own server.');
+  };
+
+  const edit = (set: (value: string) => void) => (value: string) => {
+    set(value);
+    setTested(null);
+    setProblem('');
+  };
+
+  return (
+    <Dialog
+      title="Connect your server"
+      onClose={close}
+      footer={
+        <>
+          {own && !changed ? (
+            <Button
+              label="Disconnect"
+              onPress={() =>
+                confirm({
+                  title: 'Disconnect your server?',
+                  body: 'Its notebooks stay there and leave this shelf until you connect again. New notebooks go to the My Daily Frog cloud.',
+                  action: 'Disconnect',
+                  run: async () => {
+                    await disconnectOwn();
+                    close();
+                  },
+                })
+              }
+            />
+          ) : (
+            <Button label="Cancel" onPress={close} />
+          )}
+          {tested && changed ? (
+            <Button kind="primary" label="Use this server" busy={busy} onPress={connect} style={{ minWidth: 192 }} />
+          ) : (
+            <Button kind="primary" label="Test connection" busy={busy} onPress={test} style={{ minWidth: 192 }} />
+          )}
+        </>
+      }>
+      <Label>Project URL</Label>
+      <Input name="Project URL" placeholder="https://frog.example.com" value={address} onChangeText={edit(setAddress)} autoCapitalize="none" autoCorrect={false} keyboardType="url" textContentType="URL" />
+      <Label style={{ marginTop: 26 }}>Access token</Label>
+      <Input name="Access token" placeholder="Paste the token from your server" value={token} onChangeText={edit(setToken)} autoCapitalize="none" autoCorrect={false} secureTextEntry autoComplete="off" onSubmitEditing={test} />
+      <Problem>{problem || (own && !changed && !tested ? trouble : '')}</Problem>
+      {tested ? (
+        <View role="status" style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginTop: 14 }}>
+          <Icon name="check" size={20} color="#3d8a2c" weight={2.2} />
+          <T size={15} line={21} style={{ flex: 1 }}>
+            Connected as {tested.own.email}. {tested.notebooks === 1 ? '1 notebook is' : `${tested.notebooks} notebooks are`} already there.
+          </T>
+        </View>
+      ) : null}
+      <View style={{ backgroundColor: colors.cream, borderRadius: 13, padding: 16, marginTop: 26, gap: 6 }}>
+        <T bold line={23}>
+          New notebooks and uploads will use this project.
+        </T>
+        <T size={15} line={22} color={colors.muted}>
+          Existing notebooks stay in their current location. The project has to run the My Daily Frog server, which you can host yourself.
+        </T>
+      </View>
+    </Dialog>
+  );
+}
+
+export function connectServer(): void {
+  openDialog((close) => <Server close={close} />);
+}

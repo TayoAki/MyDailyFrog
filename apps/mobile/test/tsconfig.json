@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "types": ["node"],
+    "paths": {
+      "@/lib/kv": ["./fakes/kv.ts"],
+      "@/data/files": ["./fakes/files.ts"],
+      "@/*": ["../src/*"]
+    }
+  },
+  "include": ["."]
+}

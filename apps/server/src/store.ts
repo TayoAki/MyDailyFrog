@@ -652,9 +652,11 @@ export function nameFromEmail(address: string): string {
 }
 
 function excerpt(words: string, query: string): string {
-  const flat = words.replace(/\s+/g, ' ').trim();
-  const at = flat.toLowerCase().indexOf(query.toLowerCase());
-  if (at < 0) return flat.slice(0, 90);
-  const from = Math.max(0, at - 30);
-  return `${from ? '…' : ''}${flat.slice(from, from + 90)}${from + 90 < flat.length ? '…' : ''}`;
+  // The markers are there for Pip, not for readers.
+  const flat = words.replace(/\[Sticky note\] /g, '').replace(/\s+/g, ' ').trim();
+  const at = Math.max(0, flat.toLowerCase().indexOf(query.toLowerCase()));
+  const from = at <= 40 ? 0 : flat.indexOf(' ', at - 40) + 1 || at;
+  const cut = flat.lastIndexOf(' ', from + 170);
+  const to = from + 170 >= flat.length ? flat.length : cut > at + query.length ? cut : from + 170;
+  return `${from ? '…' : ''}${flat.slice(Math.min(from, at), to)}${to < flat.length ? '…' : ''}`;
 }

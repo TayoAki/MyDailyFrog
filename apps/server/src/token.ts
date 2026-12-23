@@ -4,10 +4,10 @@ import { readEnv } from './env';
 import * as schema from './schemas';
 import { createServices } from './server';
 
-const { values } = parseArgs({ options: { email: { type: 'string' }, name: { type: 'string', default: 'Command line' } } });
-const email = schema.email.safeParse(values.email ?? process.env.OWNER_EMAIL);
+const { values, positionals } = parseArgs({ allowPositionals: true, options: { email: { type: 'string' }, name: { type: 'string', default: 'Command line' } } });
+const email = schema.email.safeParse(values.email ?? positionals[0] ?? process.env.OWNER_EMAIL);
 if (!email.success) {
-  console.error('Usage: npm run token -- --email you@example.com [--name "My tablet"]');
+  console.error('Usage: npm run token -- you@example.com [--name "My tablet"]');
   process.exit(1);
 }
 const env = readEnv();
