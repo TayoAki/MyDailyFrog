@@ -3,6 +3,7 @@
  * Everything after `--` goes to Expo, for example `npm run dev -- --web`.
  */
 import { spawn } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import readline from 'node:readline';
@@ -16,7 +17,8 @@ const tool = (pkg, bin) => {
   return path.join(path.dirname(manifest), typeof bins === 'string' ? bins : bins[bin]);
 };
 
-const server = spawn(process.execPath, [tool('tsx', 'tsx'), 'watch', '--clear-screen=false', '--env-file-if-exists=../../.env', 'src/index.ts'], {
+const settings = existsSync(path.join(root, '.env')) ? ['--env-file=../../.env'] : [];
+const server = spawn(process.execPath, [tool('tsx', 'tsx'), 'watch', '--clear-screen=false', ...settings, 'src/index.ts'], {
   cwd: path.join(root, 'apps/server'),
   stdio: ['ignore', 'pipe', 'pipe'],
   env: { ...process.env, NODE_NO_WARNINGS: '1' },
@@ -41,6 +43,6 @@ server.on('exit', (code) => {
   if (!stopping) console.error('The server has stopped.');
   stop(code ?? 1);
 });
-// Ctrl+C reaches all three processes. This one waits until the other two are done.
-process.on('SIGINT', () => {});
+// Ctrl+C reaches all three processes, so the other two normally stop by themselves.
+process.on('SIGINT', () => void setTimeout(() => stop(0), 2000));
 process.on('SIGTERM', () => stop(0));

@@ -13,7 +13,7 @@ import { complain } from '@/ui/overlay';
 
 /** A notebook that somebody shared with a link. It can be read without an account. */
 export default function LinkScreen() {
-  const { token } = useLocalSearchParams<'/s/[token]'>();
+  const { token } = useLocalSearchParams<{ token: string }>();
   return <Linked key={token} token={token} />;
 }
 

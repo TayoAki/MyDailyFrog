@@ -9,7 +9,7 @@ function Open({ id, page }: { id: string; page?: string }) {
 }
 
 export default function NotebookScreen() {
-  const { id, page } = useLocalSearchParams<'/n/[id]', { page?: string }>();
+  const { id, page } = useLocalSearchParams<{ id: string; page?: string }>();
   return (
     <SignedIn>
       <Open key={id} id={id} page={page} />
