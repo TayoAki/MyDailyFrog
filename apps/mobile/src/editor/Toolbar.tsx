@@ -1,6 +1,6 @@
 import { colors, type ShapeKind } from '@frog/core';
 import { useRef } from 'react';
-import { ScrollView, View, type ViewInstance } from 'react-native';
+import { Platform, ScrollView, View, type ViewInstance } from 'react-native';
 import { hasCamera, takePicture } from '@/lib/pictures';
 import { Icon, type IconName } from '@/ui/Icon';
 import { openMenu } from '@/ui/Menu';
@@ -15,14 +15,17 @@ import { colorName, openColors, Swatch, TEXT_SIZES, widthMenu } from './styles';
 import { paletteOf, pickColor, setTools, swapColor, useTools, type Tool } from './tools';
 import { useEditor } from './useEditor';
 
+/** A tool and its key. There are no keys to press on a phone. */
+const withKey = (name: string, key: string): string => (Platform.OS === 'web' ? `${name} (${key})` : name);
+
 const TOOLS: { tool: Tool; icon: IconName; tip: string }[] = [
-  { tool: 'select', icon: 'cursor', tip: 'Select (V)' },
-  { tool: 'pen', icon: 'pen', tip: 'Pen (P)' },
-  { tool: 'highlighter', icon: 'highlighter', tip: 'Highlighter (H)' },
-  { tool: 'eraser', icon: 'eraser', tip: 'Eraser (E)' },
-  { tool: 'text', icon: 'text', tip: 'Text (T)' },
-  { tool: 'sticky', icon: 'sticky', tip: 'Sticky note (N)' },
-  { tool: 'shape', icon: 'shapes', tip: 'Shape (S)' },
+  { tool: 'select', icon: 'cursor', tip: withKey('Select', 'V') },
+  { tool: 'pen', icon: 'pen', tip: withKey('Pen', 'P') },
+  { tool: 'highlighter', icon: 'highlighter', tip: withKey('Highlighter', 'H') },
+  { tool: 'eraser', icon: 'eraser', tip: withKey('Eraser', 'E') },
+  { tool: 'text', icon: 'text', tip: withKey('Text', 'T') },
+  { tool: 'sticky', icon: 'sticky', tip: withKey('Sticky note', 'N') },
+  { tool: 'shape', icon: 'shapes', tip: withKey('Shape', 'S') },
 ];
 
 const SHAPES: { shape: ShapeKind; label: string }[] = [
@@ -94,7 +97,7 @@ function Tools({ editor, size }: { editor: Editor; size: number }) {
           }}
         />
       ))}
-      <Item icon="image" tip="Picture (I)" size={size} onPress={(anchor) => choosePicture(editor, anchor)} />
+      <Item icon="image" tip={withKey('Picture', 'I')} size={size} onPress={(anchor) => choosePicture(editor, anchor)} />
     </>
   );
 }

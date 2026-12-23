@@ -22,7 +22,8 @@ function Row({ item, close }: { item: Exclude<MenuItem, 'divider' | { heading: s
       hover={{ backgroundColor: '#f0f5ec' }}
       style={{ minHeight: 42, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9, flexDirection: 'row', alignItems: 'center', gap: 11 }}>
       {item.icon ? <Icon name={item.icon} size={20} color={color} /> : null}
-      <View style={{ flex: 1 }}>
+      {/* Not `flex: 1`, which counts as no width at all when a phone works out how wide the menu has to be. */}
+      <View style={{ flexGrow: 1, flexShrink: 1 }}>
         <T color={color} bold={item.checked === true} selectable={false}>
           {item.label}
         </T>

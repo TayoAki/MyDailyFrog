@@ -1,12 +1,13 @@
 import { colors, type Id } from '@frog/core';
-import { useEffect, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Linking, Platform, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { BackHandler, Linking, Platform, View, type ViewStyle } from 'react-native';
 import type { Notebook } from '@/data/notebook';
 import { useSession } from '@/data/session';
 import { useBook } from '@/data/useNotebook';
 import { leaveVoice, voiceOf } from '@/data/voice';
 import { useTitle } from '@/lib/hooks';
 import { useInsets } from '@/lib/insets';
+import { useCovered } from '@/lib/keyboard';
 import { useLayout } from '@/lib/layout';
 import { openShelf } from '@/lib/open';
 import { AskPip } from '@/panels/AskPip';
@@ -121,7 +122,7 @@ function Open({ notebook, pageId, onKeep, onSignIn }: NotebookViewProps) {
 
   const side = panel === 'pip' ? <AskPip editor={editor} onSignIn={onSignIn} /> : panel === 'voice' ? <VoiceNotes editor={editor} /> : null;
   return (
-    <KeyboardAvoidingView behavior="padding" enabled={Platform.OS === 'ios' && panel !== null} style={{ flex: 1, backgroundColor: colors.desk }}>
+    <View style={{ flex: 1, backgroundColor: colors.desk }}>
       <Header editor={editor} onKeep={onKeep} />
       <View style={{ flex: 1, flexDirection: 'row' }}>
         {compact || (size === 'medium' && side) ? null : <Rail editor={editor} inset={insets.left} />}
@@ -129,9 +130,16 @@ function Open({ notebook, pageId, onKeep, onSignIn }: NotebookViewProps) {
           <Stage editor={editor} camera={camera} compact={compact} />
           {compact && canEdit ? <BottomBar editor={editor} width={width - insets.left - insets.right} inset={insets.bottom} /> : null}
         </View>
-        {side && !compact ? <View style={{ width: 370 + insets.right, paddingRight: insets.right, paddingBottom: insets.bottom, backgroundColor: colors.white, borderLeftWidth: 1, borderColor: '#e0e7de' }}>{side}</View> : null}
+        {side && !compact ? <Side style={{ width: 370 + insets.right, paddingRight: insets.right, borderLeftWidth: 1, borderColor: '#e0e7de' }}>{side}</Side> : null}
       </View>
-      {side && compact ? <View style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 3, backgroundColor: colors.white, paddingTop: insets.top, paddingBottom: insets.bottom, paddingLeft: insets.left, paddingRight: insets.right }}>{side}</View> : null}
-    </KeyboardAvoidingView>
+      {side && compact ? <Side style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 3, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>{side}</Side> : null}
+    </View>
   );
+}
+
+/** The panel beside the page, or over it on a phone. The question is asked at its lower end, right above the keyboard. */
+function Side({ style, children }: { style: ViewStyle; children: ReactNode }) {
+  const insets = useInsets();
+  const covered = useCovered();
+  return <View style={[style, { backgroundColor: colors.white, paddingBottom: covered || insets.bottom }]}>{children}</View>;
 }

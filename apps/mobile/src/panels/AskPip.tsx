@@ -344,7 +344,10 @@ function Composer({ editor, chat }: { editor: Editor; chat: Chat }) {
   const placeholder = whole ? 'Ask about all pages…' : 'Ask about this page…';
 
   const send = () => {
-    if (ready && !busy) chat.ask(page?.id ?? null);
+    if (!ready || busy) return;
+    // The on-screen keyboard would cover half of the answer.
+    if (!desk) field.current?.blur();
+    chat.ask(page?.id ?? null);
   };
   const attach = async (from: FileFrom) => {
     try {

@@ -19,7 +19,8 @@ export function CoverPicker({ title, value, onChange, width, image = localUri }:
   const [custom, setCustom] = useState<CoverChoice | null>(value.cover.image ? value : null);
   const [busy, setBusy] = useState(false);
   const cover = Math.min(91, Math.floor((width - 16 * 4) / 5));
-  const choices: CoverChoice[] = [...COVERS.map((_, i) => ({ cover: defaultCover(i) })), ...(custom ? [custom] : [])];
+  // Five fit in the row, so a picture at the end would be out of sight.
+  const choices: CoverChoice[] = [...(custom ? [custom] : []), ...COVERS.map((_, i) => ({ cover: defaultCover(i) }))];
   const same = (c: CoverChoice) => (value.cover.image ? c.cover.image === value.cover.image : !c.cover.image && c.cover.art === value.cover.art);
 
   const upload = async () => {

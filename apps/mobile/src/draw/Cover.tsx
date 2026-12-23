@@ -35,7 +35,8 @@ export const Cover = memo(function Cover({ cover, title, width = COVER_W, image 
               numberOfLines={4}
               maxFontSizeMultiplier={1}
               selectable={false}
-              style={cover.image ? { textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } } : null}>
+              // Android cuts off what hangs below the last line, such as the tail of a y, unless there is room for it.
+              style={[{ paddingBottom: 6 * s }, cover.image ? { textShadowColor: 'rgba(0,0,0,0.55)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } } : null]}>
               {title}
             </T>
           </View>

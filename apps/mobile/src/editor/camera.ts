@@ -16,7 +16,10 @@ export class Camera {
   readonly tx = makeMutable(0);
   readonly ty = makeMutable(0);
   readonly scale = makeMutable(1);
+  /** For worklets. This thread uses `room`: on phones, what it writes here cannot be read back until a moment later. */
   readonly stage = makeMutable<Stage>({ w: 1, h: 1, top: 0, bottom: 0 });
+  /** The part of the screen that the paper has to itself. */
+  room: Stage = { w: 1, h: 1, top: 0, bottom: 0 };
   /** The furthest one can zoom out. */
   readonly least = makeMutable(0.2);
   /** Where the page is first shown, to go back to. */
@@ -26,6 +29,11 @@ export class Camera {
 
   get view(): View {
     return { tx: this.tx.value, ty: this.ty.value, scale: this.scale.value };
+  }
+
+  setRoom(room: Stage): void {
+    this.room = room;
+    this.stage.value = room;
   }
 
   stop(): void {
@@ -49,7 +57,7 @@ export class Camera {
 
   pan(dx: number, dy: number): void {
     const v = this.view;
-    this.jump(clampView({ tx: v.tx + dx, ty: v.ty + dy, scale: v.scale }, this.stage.value));
+    this.jump(clampView({ tx: v.tx + dx, ty: v.ty + dy, scale: v.scale }, this.room));
   }
 
   fling(vx: number, vy: number): void {
@@ -58,23 +66,22 @@ export class Camera {
 
   zoomAt(factor: number, x: number, y: number): void {
     const v = this.view;
-    this.jump(zoomView(v, v.scale * factor, x, y, this.stage.value, this.least.value));
+    this.jump(zoomView(v, v.scale * factor, x, y, this.room, this.least.value));
   }
 
   /** Zooms in or out by one step, around the middle. */
   zoomStep(by: 1 | -1): void {
-    const { w, h } = this.stage.value;
+    const { w, h } = this.room;
     const v = this.view;
     const steps = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3, 4, MAX_SCALE];
     const next = by > 0 ? steps.find((s) => s > v.scale * 1.02) : steps.findLast((s) => s < v.scale * 0.98);
-    if (next) this.glide(zoomView(v, next, w / 2, h / 2, this.stage.value, this.least.value), 160);
+    if (next) this.glide(zoomView(v, next, w / 2, h / 2, this.room, this.least.value), 160);
   }
 
   /** Brings something into sight. With `whole` it also zooms out when it is too large to be seen at once. */
   reveal(box: Box, whole = false): void {
     const v = this.view;
-    const stage = this.stage.value;
-    const next = revealView(whole ? fitView(v, box, stage, this.home.scale) : v, box, stage);
+    const next = revealView(whole ? fitView(v, box, this.room, this.home.scale) : v, box, this.room);
     if (Math.abs(next.tx - v.tx) > 1 || Math.abs(next.ty - v.ty) > 1 || next.scale !== v.scale) this.glide(next);
   }
 
@@ -85,7 +92,7 @@ export class Camera {
   }
 
   middle(): Point {
-    const { w, h, top, bottom } = this.stage.value;
+    const { w, h, top, bottom } = this.room;
     return this.toPage(w / 2, top + (h - top - bottom) / 2);
   }
 }

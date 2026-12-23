@@ -1,15 +1,16 @@
 import { colors } from '@frog/core';
 import { useEffect, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
+import { Platform, ScrollView, View, type TextInputInstance } from 'react-native';
 import { api, ApiError } from '@/data/api';
 import { signInWithGoogle } from '@/data/google';
 import { deviceName } from '@/data/library';
 import { refreshConfig, remote, setBase, signIn, useSession } from '@/data/session';
 import { serverAddress } from '@/lib/address';
 import { useInsets } from '@/lib/insets';
+import { useCovered } from '@/lib/keyboard';
 import { useLayout } from '@/lib/layout';
 import { Button, LinkButton } from '@/ui/Button';
-import { Input, Problem } from '@/ui/Field';
+import { Input, Problem, type InputProps } from '@/ui/Field';
 import { GoogleMark } from '@/ui/Icon';
 import { Pip } from '@/ui/Pip';
 import { Press } from '@/ui/Press';
@@ -22,6 +23,7 @@ const words = (error: unknown): string => (error instanceof ApiError ? (error.co
 export function SignIn({ note, onSkip }: { note?: string; onSkip?: () => void }) {
   const { compact } = useLayout();
   const insets = useInsets();
+  const covered = useCovered();
   const config = useSession((s) => s.config);
   const base = useSession((s) => s.base);
   const [step, setStep] = useState<Step>('email');
@@ -33,6 +35,15 @@ export function SignIn({ note, onSkip }: { note?: string; onSkip?: () => void })
   const [problem, setProblem] = useState('');
   const [reachable, setReachable] = useState(true);
   const tried = useRef('');
+  /**
+   * The same field is used for every step, so that the keyboard of a phone stays open from one to the next. Android would
+   * close it for a field that goes away, and with it the one that the next field has just opened.
+   */
+  const field = useRef<TextInputInstance>(null);
+
+  useEffect(() => {
+    if (step !== 'email') field.current?.focus();
+  }, [step]);
 
   useEffect(() => {
     if (config) {
@@ -82,6 +93,11 @@ export function SignIn({ note, onSkip }: { note?: string; onSkip?: () => void })
     });
   };
 
+  const verifyAgain = () => {
+    tried.current = '';
+    verify(code);
+  };
+
   const changeServer = () => {
     const to = serverAddress(address);
     if ('problem' in to) return setProblem(to.problem);
@@ -92,10 +108,48 @@ export function SignIn({ note, onSkip }: { note?: string; onSkip?: () => void })
     });
   };
 
+  const input: Record<Step, InputProps> = {
+    email: {
+      name: 'Email address',
+      placeholder: 'Email address',
+      value: email,
+      onChangeText: setEmail,
+      onSubmitEditing: sendCode,
+      keyboardType: 'email-address',
+      autoComplete: 'email',
+      textContentType: 'emailAddress',
+    },
+    code: {
+      name: '6-digit code',
+      placeholder: '6-digit code',
+      value: code,
+      onChangeText: (value) => {
+        const digits = value.replace(/\D/g, '').slice(0, 6);
+        setCode(digits);
+        verify(digits);
+      },
+      onSubmitEditing: verifyAgain,
+      keyboardType: 'number-pad',
+      autoComplete: 'one-time-code',
+      textContentType: 'oneTimeCode',
+      style: { fontSize: 22, letterSpacing: 6, textAlign: 'center' },
+    },
+    server: {
+      name: 'Server address',
+      placeholder: 'https://frog.example.com',
+      value: address,
+      onChangeText: setAddress,
+      onSubmitEditing: changeServer,
+      keyboardType: 'url',
+      autoComplete: 'url',
+      textContentType: 'URL',
+    },
+  };
+
   const width = { width: '100%', maxWidth: 392 } as const;
   return (
-    <KeyboardAvoidingView behavior="padding" enabled={Platform.OS !== 'web'} style={{ flex: 1, backgroundColor: compact ? colors.white : '#8ca18b' }}>
-      <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingTop: insets.top + 24, paddingBottom: insets.bottom + 24, paddingHorizontal: 24 }} keyboardShouldPersistTaps="handled">
+    <View style={{ flex: 1, backgroundColor: compact ? colors.white : '#8ca18b', paddingBottom: covered }}>
+      <ScrollView contentContainerStyle={{ flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingTop: insets.top + 24, paddingBottom: (covered ? 0 : insets.bottom) + 24, paddingHorizontal: 24 }} keyboardShouldPersistTaps="handled">
         <View style={{ width: '100%', maxWidth: 616, minHeight: compact ? undefined : 650, borderRadius: 26, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center', paddingVertical: compact ? 0 : 44 }}>
           <Pip size={compact ? 150 : 194} />
           <T heading={1} font="serif" bold center size={compact ? 40 : 50} line={compact ? 50 : 62} style={{ marginTop: 8 }}>
@@ -105,90 +159,48 @@ export function SignIn({ note, onSkip }: { note?: string; onSkip?: () => void })
             {note ?? 'Sketch, write, and study with Pip.'}
           </T>
 
-          {step === 'email' ? (
-            <View style={[width, { gap: 18 }]}>
-              {config?.google ? (
-                <Press
-                  aria-label="Continue with Google"
-                  disabled={busy !== null}
-                  onPress={() => attempt('google', signInWithGoogle)}
-                  hover={{ backgroundColor: '#0f4030' }}
-                  style={{ height: 48, borderRadius: 13, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
-                  <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
-                    <GoogleMark size={17} />
-                  </View>
-                  <T bold color={colors.white} selectable={false}>
-                    {busy === 'google' ? 'Opening Google…' : 'Continue with Google'}
-                  </T>
-                </Press>
-              ) : null}
-              <Input
-                name="Email address"
-                placeholder="Email address"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                autoComplete="email"
-                textContentType="emailAddress"
-                returnKeyType="go"
-                onSubmitEditing={sendCode}
-              />
-              <Button label="Continue with email" kind={config?.google ? 'plain' : 'primary'} busy={busy === 'email'} disabled={busy !== null} onPress={sendCode} />
-            </View>
-          ) : null}
-
-          {step === 'code' ? (
-            <View style={[width, { gap: 16 }]}>
+          <View style={[width, { gap: step === 'email' ? 18 : 16 }]}>
+            {step === 'email' && config?.google ? (
+              <Press
+                aria-label="Continue with Google"
+                disabled={busy !== null}
+                onPress={() => attempt('google', signInWithGoogle)}
+                hover={{ backgroundColor: '#0f4030' }}
+                style={{ height: 48, borderRadius: 13, backgroundColor: colors.primary, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 12 }}>
+                <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' }}>
+                  <GoogleMark size={17} />
+                </View>
+                <T bold color={colors.white} selectable={false}>
+                  {busy === 'google' ? 'Opening Google…' : 'Continue with Google'}
+                </T>
+              </Press>
+            ) : null}
+            {step === 'code' ? (
               <T center line={24}>
                 {devCode ? 'This server cannot send email yet. Your code is ' : 'We sent a 6-digit code to '}
                 <T bold>{devCode ?? email.trim()}</T>.
               </T>
-              <Input
-                name="6-digit code"
-                placeholder="6-digit code"
-                value={code}
-                onChangeText={(value) => {
-                  const digits = value.replace(/\D/g, '').slice(0, 6);
-                  setCode(digits);
-                  verify(digits);
-                }}
-                autoFocus
-                keyboardType="number-pad"
-                autoComplete="one-time-code"
-                textContentType="oneTimeCode"
-                returnKeyType="go"
-                onSubmitEditing={() => {
-                  tried.current = '';
-                  verify(code);
-                }}
-                style={{ fontSize: 22, letterSpacing: 6, textAlign: 'center' }}
-              />
-              <Button
-                label="Sign in"
-                kind="primary"
-                busy={busy === 'code'}
-                disabled={code.length !== 6}
-                onPress={() => {
-                  tried.current = '';
-                  verify(code);
-                }}
-              />
-              <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
-                <LinkButton label="Use another email" size={15} onPress={() => (setStep('email'), setProblem(''))} />
-                <LinkButton label={busy === 'email' ? 'Sending…' : 'Send a new code'} size={15} disabled={busy !== null} onPress={sendCode} />
-              </View>
-            </View>
-          ) : null}
-
-          {step === 'server' ? (
-            <View style={[width, { gap: 16 }]}>
-              <Input name="Server address" placeholder="https://frog.example.com" value={address} onChangeText={setAddress} autoFocus autoCapitalize="none" autoCorrect={false} keyboardType="url" returnKeyType="go" onSubmitEditing={changeServer} />
-              <Button label="Use this server" kind="primary" busy={busy === 'server'} onPress={changeServer} />
-              <LinkButton label="Cancel" size={15} style={{ alignSelf: 'center' }} onPress={() => (setStep('email'), setProblem(''))} />
-            </View>
-          ) : null}
+            ) : null}
+            <Input key="field" ref={field} {...input[step]} autoCapitalize="none" autoCorrect={false} returnKeyType="go" blurOnSubmit={false} />
+            {step === 'email' ? (
+              <Button label="Continue with email" kind={config?.google ? 'plain' : 'primary'} busy={busy === 'email'} disabled={busy !== null} onPress={sendCode} />
+            ) : null}
+            {step === 'code' ? (
+              <>
+                <Button label="Sign in" kind="primary" busy={busy === 'code'} disabled={code.length !== 6} onPress={verifyAgain} />
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                  <LinkButton label="Use another email" size={15} onPress={() => (setStep('email'), setProblem(''))} />
+                  <LinkButton label={busy === 'email' ? 'Sending…' : 'Send a new code'} size={15} disabled={busy !== null} onPress={sendCode} />
+                </View>
+              </>
+            ) : null}
+            {step === 'server' ? (
+              <>
+                <Button label="Use this server" kind="primary" busy={busy === 'server'} onPress={changeServer} />
+                <LinkButton label="Cancel" size={15} style={{ alignSelf: 'center' }} onPress={() => (setStep('email'), setProblem(''))} />
+              </>
+            ) : null}
+          </View>
 
           <View style={width}>
             <Problem>{problem}</Problem>
@@ -198,6 +210,6 @@ export function SignIn({ note, onSkip }: { note?: string; onSkip?: () => void })
           {step === 'email' && (Platform.OS !== 'web' || !reachable) ? <LinkButton label="Use another server" size={15} color={colors.muted} style={{ alignSelf: 'center', marginTop: 20 }} onPress={() => (setAddress(base), setProblem(''), setStep('server'))} /> : null}
         </View>
       </ScrollView>
-    </KeyboardAvoidingView>
+    </View>
   );
 }

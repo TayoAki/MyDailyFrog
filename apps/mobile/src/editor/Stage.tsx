@@ -66,7 +66,7 @@ function useCamera(editor: Editor, camera: Camera, pageId: string | null, templa
     const before = last.current;
     const kept = camera.home;
     last.current = { pageId, stage };
-    camera.stage.value = stage;
+    camera.setRoom(stage);
     camera.home = home;
     camera.least.value = Math.min(0.5, home.scale * 0.6);
     if (before?.pageId !== pageId) {
@@ -101,7 +101,7 @@ function Zoom({ camera, bottom }: { camera: Camera; bottom: number }) {
   return (
     <Press
       tip="Back to the usual size"
-      onPress={() => camera.glide(clampView({ ...camera.home, ty: camera.stage.value.top + ((camera.ty.value - camera.stage.value.top) * camera.home.scale) / camera.scale.value }, camera.stage.value))}
+      onPress={() => camera.glide(clampView({ ...camera.home, ty: camera.room.top + ((camera.ty.value - camera.room.top) * camera.home.scale) / camera.scale.value }, camera.room))}
       hover={{ backgroundColor: '#f3f7f0' }}
       style={{ position: 'absolute', right: 16, bottom, height: 38, borderRadius: 12, paddingHorizontal: 12, flexDirection: 'row', alignItems: 'center', gap: 7, backgroundColor: colors.white, boxShadow: '0 2px 10px rgba(16, 42, 32, 0.1)' }}>
       <Icon name="fit" size={18} />

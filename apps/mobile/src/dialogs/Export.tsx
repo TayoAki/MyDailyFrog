@@ -63,7 +63,9 @@ function Export({ summary, pageId, from, close }: { summary: NotebookSummary; pa
   const current = names[one === -1 ? 0 : one];
   const count = picked ? picked.size : names.length;
 
-  const label = format === 'png' ? (current ? `Page ${Math.max(one, 0) + 1} · ${current.name}` : 'One page') : picked ? (count === 1 ? `1 page · ${names.find((n) => picked.has(n.id))?.name}` : `${count} of ${names.length} pages`) : names.length === 1 ? 'The only page' : `All ${names.length || summary.pageCount} pages`;
+  const number = `Page ${Math.max(one, 0) + 1}`;
+  // A page without a name of its own is called by its number.
+  const label = format === 'png' ? (!current ? 'One page' : current.name === number ? number : `${number} · ${current.name}`) : picked ? (count === 1 ? `1 page · ${names.find((n) => picked.has(n.id))?.name}` : `${count} of ${names.length} pages`) : names.length === 1 ? 'The only page' : `All ${names.length || summary.pageCount} pages`;
 
   const run = async () => {
     setBusy(true);

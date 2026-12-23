@@ -1,8 +1,9 @@
 import { colors } from '@frog/core';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { BackHandler, KeyboardAvoidingView, Platform, Pressable, StyleSheet, View, type ViewInstance, type ViewStyle } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeOut } from 'react-native-reanimated';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { BackHandler, Platform, Pressable, View, type ViewInstance } from 'react-native';
+import Animated, { FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { useInsets } from '@/lib/insets';
+import { useCovered } from '@/lib/keyboard';
 import { useLayout } from '@/lib/layout';
 import { Icon } from './Icon';
 import { closeLayer, hideToast, useOverlays, type Layer } from './overlay';
@@ -12,16 +13,11 @@ import { T } from './Text';
 const web = Platform.OS === 'web';
 
 /**
- * How a dialog comes up. Reanimated hides what it is about to show for a moment, and a browser does not
- * give the keyboard to something hidden. A CSS animation does not have that problem.
+ * How things come up. These are CSS animations, because "entering" of Reanimated hides a view until the animation runs:
+ * a browser does not give the keyboard to something hidden, and on Android a dialog that renders again right away stays hidden.
  */
-const RISE = web
-  ? {
-      style: matchMedia('(prefers-reduced-motion: reduce)').matches
-        ? null
-        : StyleSheet.create({ rise: { animationDuration: '200ms', animationTimingFunction: 'ease-out', animationKeyframes: [{ from: { opacity: 0, transform: 'translateY(18px)' }, to: { opacity: 1, transform: 'translateY(0)' } }] } as unknown as ViewStyle }).rise,
-    }
-  : { entering: FadeInDown.duration(200) };
+const RISE = { animationName: { from: { opacity: 0, transform: [{ translateY: 18 }] }, to: { opacity: 1, transform: [{ translateY: 0 }] } }, animationDuration: 200, animationTimingFunction: 'ease-out' } as const;
+const FADE = { animationName: { from: { opacity: 0 }, to: { opacity: 1 } }, animationDuration: 150 } as const;
 const FILL = { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 } as const;
 
 /** Open menus, with what had the keyboard before them. */
@@ -76,28 +72,30 @@ function useFocusTrap(node: React.RefObject<ViewInstance | null>, top: boolean, 
 function DialogLayer({ layer, top }: { layer: Layer; top: boolean }) {
   const { compact, height } = useLayout();
   const insets = useInsets();
+  const covered = useCovered();
   const box = useRef<ViewInstance>(null);
+  const still = useReducedMotion();
   useFocusTrap(box, top, 'dialog');
   const close = () => closeLayer(layer.id);
   return (
-    <View style={FILL} aria-modal accessibilityViewIsModal onAccessibilityEscape={close} role="dialog">
-      <Animated.View entering={FadeIn.duration(150)} exiting={FadeOut.duration(120)} style={[FILL, { backgroundColor: colors.veil }]}>
+    <View style={FILL} aria-modal aria-hidden={!web && !top} accessibilityViewIsModal onAccessibilityEscape={close} role="dialog">
+      <Animated.View exiting={FadeOut.duration(120)} style={[FILL, { backgroundColor: colors.veil }, still ? null : FADE]}>
         <Pressable style={{ flex: 1 }} onPress={() => !layer.locked && close()} aria-label="Close" tabIndex={-1} />
       </Animated.View>
-      <KeyboardAvoidingView behavior="padding" enabled={!web} pointerEvents="box-none" style={{ flex: 1, justifyContent: compact ? 'flex-end' : 'center', alignItems: 'center' }}>
-        <Animated.View entering={RISE.entering} exiting={FadeOut.duration(100)} pointerEvents="box-none" style={[{ width: '100%', alignItems: 'center' }, RISE.style]}>
+      <View pointerEvents="box-none" style={{ flex: 1, justifyContent: compact ? 'flex-end' : 'center', alignItems: 'center', paddingBottom: covered }}>
+        <Animated.View exiting={FadeOut.duration(100)} pointerEvents="box-none" style={[{ width: '100%', alignItems: 'center' }, still ? null : RISE]}>
           <View
             ref={box}
             tabIndex={-1}
             style={{
               width: compact ? '100%' : 'auto',
               maxWidth: '100%',
-              maxHeight: compact ? height - insets.top - 24 : height - 48,
+              maxHeight: height - covered - (compact ? insets.top + 24 : 48),
               backgroundColor: colors.white,
               borderRadius: 26,
               borderBottomLeftRadius: compact ? 0 : 26,
               borderBottomRightRadius: compact ? 0 : 26,
-              paddingBottom: compact ? insets.bottom : 0,
+              paddingBottom: compact && !covered ? insets.bottom : 0,
               overflow: 'hidden',
               outlineWidth: 0,
               boxShadow: '0 24px 60px rgba(16, 42, 32, 0.22)',
@@ -105,7 +103,7 @@ function DialogLayer({ layer, top }: { layer: Layer; top: boolean }) {
             {layer.content(close)}
           </View>
         </Animated.View>
-      </KeyboardAvoidingView>
+      </View>
     </View>
   );
 }
@@ -113,12 +111,13 @@ function DialogLayer({ layer, top }: { layer: Layer; top: boolean }) {
 function MenuLayer({ layer, top }: { layer: Layer; top: boolean }) {
   const { width, height } = useLayout();
   const insets = useInsets();
+  const covered = useCovered();
   const box = useRef<ViewInstance>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
   useFocusTrap(box, top, 'menu');
   const a = layer.anchor!;
   const edge = 10;
-  const room = { below: height - insets.bottom - edge - (a.y + a.h + 6), above: a.y - 6 - insets.top - edge };
+  const room = { below: height - (covered || insets.bottom) - edge - (a.y + a.h + 6), above: a.y - 6 - insets.top - edge };
   const wanted = size?.h ?? 0;
   const below = wanted <= room.below || room.below >= room.above;
   const maxHeight = Math.max(160, below ? room.below : room.above);
@@ -129,7 +128,7 @@ function MenuLayer({ layer, top }: { layer: Layer; top: boolean }) {
     box.current?.measure((_x, _y, mw, mh) => setSize({ w: mw, h: mh }));
   }, []);
   return (
-    <View style={FILL} accessibilityViewIsModal onAccessibilityEscape={() => closeLayer(layer.id)}>
+    <View style={FILL} aria-hidden={!web && !top} accessibilityViewIsModal onAccessibilityEscape={() => closeLayer(layer.id)}>
       <Pressable style={FILL} onPress={() => closeLayer(layer.id)} aria-label="Close" tabIndex={-1} />
       <View
         ref={box}
@@ -158,11 +157,23 @@ function MenuLayer({ layer, top }: { layer: Layer; top: boolean }) {
   );
 }
 
+/** The screens. Phones have to be told that a screen reader leaves them out while a dialog or a menu is open. */
+export function Screens({ children }: { children: ReactNode }) {
+  const covered = useOverlays((s) => s.layers.length > 0);
+  return (
+    <View style={{ flex: 1 }} collapsable={false} aria-hidden={!web && covered}>
+      {children}
+    </View>
+  );
+}
+
 /** Everything that floats above the screens. Rendered once, at the root. */
 export function Overlays() {
   const layers = useOverlays((s) => s.layers);
   const toasts = useOverlays((s) => s.toasts);
   const insets = useInsets();
+  const covered = useCovered();
+  const still = useReducedMotion();
   const top = layers.at(-1);
 
   useEffect(() => {
@@ -187,9 +198,9 @@ export function Overlays() {
   return (
     <>
       {layers.map((l) => (l.kind === 'dialog' ? <DialogLayer key={l.id} layer={l} top={l === top} /> : <MenuLayer key={l.id} layer={l} top={l === top} />))}
-      <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: insets.bottom + 22, alignItems: 'center', gap: 10 }} aria-live="polite">
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: (covered || insets.bottom) + 22, alignItems: 'center', gap: 10 }} aria-live="polite">
         {toasts.map((t) => (
-          <Animated.View key={t.id} entering={FadeInDown.duration(180)} exiting={FadeOut.duration(140)} style={{ maxWidth: 520 }}>
+          <Animated.View key={t.id} exiting={FadeOut.duration(140)} style={[{ maxWidth: 520 }, still ? null : RISE]}>
             <View
               role={t.tone === 'error' ? 'alert' : 'status'}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.ink, borderRadius: 14, paddingLeft: 16, paddingRight: 8, minHeight: 48, boxShadow: '0 10px 30px rgba(16, 42, 32, 0.28)' }}>

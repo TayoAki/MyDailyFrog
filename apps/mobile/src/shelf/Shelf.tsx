@@ -1,6 +1,6 @@
 import { colors, greeting, timeAgo, type SearchHit } from '@frog/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { FlatList, RefreshControl, View, type TextInputInstance, type ViewInstance } from 'react-native';
+import { FlatList, Platform, RefreshControl, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { api } from '@/data/api';
 import { refreshShelf, useLibrary, type ShelfItem } from '@/data/library';
 import { remote, useSession } from '@/data/session';
@@ -228,11 +228,11 @@ export function Shelf() {
       after={
         query || compact ? (
           <IconButton icon="close" tip="Clear search" size={38} iconSize={18} onPress={() => (setQuery(''), setSearching(false))} />
-        ) : (
+        ) : Platform.OS === 'web' ? (
           <T size={13} color={colors.muted} style={{ paddingRight: 14 }} aria-hidden>
             {isMac ? '⌘K' : 'Ctrl K'}
           </T>
-        )
+        ) : null
       }
     />
   );
@@ -296,7 +296,7 @@ export function Shelf() {
         <View role="status" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff4d6', borderRadius: 13, paddingHorizontal: 16, paddingVertical: 11, marginTop: 12 }}>
           <Icon name={offline ? 'cloud' : 'server'} size={20} />
           <T size={15} line={21} style={{ flex: 1 }}>
-            {offline ? 'You are offline. Your notebooks still open, and changes are sent when you are back.' : `Your own server has a problem: ${ownProblem}`}
+            {offline ? 'You are offline. Recent notebooks still open, and changes are sent when you are back.' : `Your own server has a problem: ${ownProblem}`}
           </T>
         </View>
       ) : null}
@@ -313,6 +313,9 @@ export function Shelf() {
         data={loaded ? shown : []}
         keyExtractor={(n) => n.id}
         numColumns={columns}
+        // Rows. As many as fit on a screen come first, so the shelf is there sooner.
+        initialNumToRender={3}
+        maxToRenderPerBatch={3}
         columnWrapperStyle={{ gap: pitch }}
         renderItem={({ item }) => <Card item={item} width={cover} now={now} />}
         ListHeaderComponent={hero}

@@ -13,13 +13,12 @@ export function useKeyboardRoom(editor: Editor, camera: Camera, stage: RefObject
       const node = stage.current as unknown as HTMLElement | null;
       if (!node) return;
       const covered = node.getBoundingClientRect().bottom - seen.offsetTop - seen.height;
-      const area = camera.stage.value;
       if (covered > 60 && editor.state.editing) {
-        usual ??= area.bottom;
-        camera.stage.value = { ...area, bottom: covered };
+        usual ??= camera.room.bottom;
+        camera.setRoom({ ...camera.room, bottom: covered });
         editor.follow();
       } else if (usual !== null) {
-        camera.stage.value = { ...area, bottom: usual };
+        camera.setRoom({ ...camera.room, bottom: usual });
         usual = null;
         camera.pan(0, 0);
       }
