@@ -2,7 +2,7 @@ import { colors } from '@frog/core';
 import { useRef } from 'react';
 import { Platform, ScrollView, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import { Icon } from './Icon';
-import { openPopover, type Box, type MenuItem, type PopoverOptions } from './overlay';
+import { openPopover, type Box, type MenuItem, type MenuOptions } from './overlay';
 import { Press } from './Press';
 import { T } from './Text';
 
@@ -44,7 +44,7 @@ function Row({ item, close }: { item: Exclude<MenuItem, 'divider' | { heading: s
   );
 }
 
-export function Menu({ items, close }: { items: MenuItem[]; close: () => void }) {
+export function Menu({ items, close, near }: { items: MenuItem[]; close: () => void; near?: number }) {
   const list = useRef<ScrollViewInstance>(null);
   // Long menus, such as the hours of a day, open where the chosen one is.
   const at = useRef<number | null>(items.length > 9 ? null : 0);
@@ -63,7 +63,7 @@ export function Menu({ items, close }: { items: MenuItem[]; close: () => void })
           <View
             key={i}
             onLayout={(e) => {
-              if (!item.checked || at.current !== null) return;
+              if (!(near === undefined ? item.checked : i === near) || at.current !== null) return;
               at.current = e.nativeEvent.layout.y;
               list.current?.scrollTo({ y: Math.max(0, at.current - 90), animated: false });
             }}>
@@ -75,7 +75,7 @@ export function Menu({ items, close }: { items: MenuItem[]; close: () => void })
   );
 }
 
-export function openMenu(anchor: ViewInstance | Box, items: (MenuItem | false | null | undefined)[], options?: PopoverOptions): void {
+export function openMenu(anchor: ViewInstance | Box, items: (MenuItem | false | null | undefined)[], { near, ...options }: MenuOptions = {}): void {
   const shown = items.filter((i): i is MenuItem => Boolean(i));
-  openPopover(anchor, (close) => <Menu items={shown} close={close} />, options);
+  openPopover(anchor, (close) => <Menu items={shown} close={close} near={near} />, options);
 }

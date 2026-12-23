@@ -1,4 +1,4 @@
-import type { Id } from '@frog/core';
+import { dayOf, type Day, type Id } from '@frog/core';
 import { router } from 'expo-router';
 import { onNotification } from '@/data/library';
 import { closeAll, toast } from '@/ui/overlay';
@@ -9,6 +9,16 @@ export function openPage(notebookId: Id, pageId?: Id | null): void {
 }
 
 export const openShelf = (): void => router.dismissTo('/');
+
+/** The planner, on a certain day or on today. */
+export function openPlan(day?: Day): void {
+  closeAll();
+  // Today is not written down, so that it is tomorrow after midnight.
+  const to = { pathname: '/plan', params: { view: day && 'day', day: day === dayOf() ? undefined : day } } as const;
+  // It comes on top of the shelf. From a notebook, the way back leads there.
+  if (router.canDismiss()) router.dismissTo(to);
+  else router.navigate(to);
+}
 
 /** News that arrives while the app is open, with a way to get there. */
 export function showNews(): void {

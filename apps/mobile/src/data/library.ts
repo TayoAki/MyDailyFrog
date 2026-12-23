@@ -9,6 +9,7 @@ import { loadPlaces } from '@/editor/places';
 import { fetchFiles, openFiles } from './files';
 import { Live } from './live';
 import { forgetNotebook, Notebook, stored, unsentNotebooks } from './notebook';
+import { closePlanners, forgetPlanner, openPlanner, pokePlanner, storePlanners, syncPlanner } from './planner';
 import { onSession, remote, setOwn, useSession, type OwnServer, type Place } from './session';
 
 export interface ShelfItem extends NotebookSummary {
@@ -83,11 +84,16 @@ export function release(id: Id): void {
   })();
 }
 
-/** Opens a notebook for a moment, for a change made from the shelf. */
-export async function withNotebook(id: Id, run: (notebook: Notebook) => void): Promise<void> {
+/** Opens a notebook and waits until it is there. It has to be given back with `release`. */
+export async function openNotebook(id: Id): Promise<Notebook> {
   const notebook = acquire(id);
   await open.get(id)!.opening;
-  run(notebook);
+  return notebook;
+}
+
+/** Opens a notebook for a moment, for a change made from the shelf. */
+export async function withNotebook(id: Id, run: (notebook: Notebook) => void): Promise<void> {
+  run(await openNotebook(id));
   release(id);
 }
 
@@ -187,13 +193,16 @@ export function onNotification(run: Notify): void {
   notify = run;
 }
 
-function onLive(event: LiveEvent): void {
+function onLive(place: Place, event: LiveEvent): void {
   switch (event.type) {
     case 'notebook':
       open.get(event.id)?.notebook.poke(event.rev);
       break;
     case 'shelf':
       void refreshShelf();
+      break;
+    case 'plan':
+      pokePlanner(place, event.rev);
       break;
     case 'notification':
       notify(event);
@@ -213,8 +222,9 @@ function connect(place: Place): void {
   lives.get(place)?.stop();
   lives.set(
     place,
-    new Live(remote(place), onLive, () => {
+    new Live(remote(place), (event) => onLive(place, event), () => {
       for (const { notebook } of open.values()) if (!notebook.remote.link) void notebook.sync();
+      void syncPlanner(place);
       void refreshShelf();
       void refreshNotifications();
     }),
@@ -226,25 +236,28 @@ function connect(place: Place): void {
 export function wake(): void {
   for (const live of lives.values()) live.wake();
   for (const { notebook } of open.values()) void notebook.sync();
+  for (const place of lives.keys()) void syncPlanner(place);
   if (useSession.getState().phase === 'in') void refreshShelf();
 }
 
 export async function startLibrary(): Promise<void> {
   await Promise.all([openFiles(), loadPlaces()]).catch(() => {});
   onSession((event) => {
-    if (event === 'in') void enter();
-    else {
-      for (const live of lives.values()) live.stop();
-      lives.clear();
-      for (const { notebook } of open.values()) void notebook.close();
-      open.clear();
-      set(NOTHING);
-    }
+    if (event === 'in') return enter();
+    for (const live of lives.values()) live.stop();
+    lives.clear();
+    const closing = [...[...open.values()].map(({ notebook }) => notebook.close()), closePlanners()];
+    open.clear();
+    set(NOTHING);
+    return Promise.all(closing);
   });
   let active = true;
   AppState.addEventListener('change', (state) => {
     if (state === 'active' && !active) wake();
-    if (state === 'background') for (const { notebook } of open.values()) void notebook.writeDisk();
+    if (state === 'background') {
+      for (const { notebook } of open.values()) void notebook.writeDisk();
+      storePlanners();
+    }
     active = state === 'active';
   });
   let connected = true;
@@ -257,14 +270,15 @@ export async function startLibrary(): Promise<void> {
   setInterval(() => {
     if (!active) return;
     for (const [id, { notebook }] of open) if (notebook.remote.link || !lives.get(placeOf(id))?.connected) void notebook.sync();
+    for (const [place, live] of lives) if (!live.connected) void syncPlanner(place);
   }, 20_000);
 }
 
 async function enter(): Promise<void> {
-  const items = await load<ShelfItem[]>('shelf/items').catch(() => null);
+  const places: Place[] = useSession.getState().own ? ['cloud', 'own'] : ['cloud'];
+  const [items] = await Promise.all([load<ShelfItem[]>('shelf/items').catch(() => null), ...places.map(openPlanner)]);
   set(items && !get().loaded ? { items, loaded: true, opened: true } : { opened: true });
-  connect('cloud');
-  if (useSession.getState().own) connect('own');
+  places.forEach(connect);
   void refreshShelf();
   void refreshNotifications();
   for (const { id, link } of await unsentNotebooks()) {
@@ -313,10 +327,9 @@ export async function duplicate(id: Id): Promise<void> {
 }
 
 /** New notebooks go to the person's own server when one is connected. */
-export async function createNotebook(input: Omit<NewNotebook, 'id'>): Promise<Notebook> {
-  const { own, user } = useSession.getState();
-  const place: Place = own ? 'own' : 'cloud';
-  const full = { ...input, id: newId() };
+export async function createNotebook(input: Omit<NewNotebook, 'id'>, { id = newId(), place = useSession.getState().own ? 'own' : 'cloud' }: { id?: Id; place?: Place } = {}): Promise<Notebook> {
+  const { user } = useSession.getState();
+  const full = { ...input, id };
   const notebook = new Notebook(full.id, remote(place), onSummary);
   const opening = notebook.begin(full, { id: user?.id ?? '', name: user?.name ?? '' });
   open.set(full.id, { notebook, users: 1, opening });
@@ -333,7 +346,10 @@ export async function joinLink(token: string): Promise<Id> {
 }
 
 export async function connectOwn(own: OwnServer): Promise<void> {
+  const before = useSession.getState().own;
+  if (before && (before.base !== own.base || before.email !== own.email)) await forgetPlanner('own');
   await setOwn(own);
+  void openPlanner('own');
   connect('own');
   await refreshShelf();
 }
@@ -343,6 +359,7 @@ export async function disconnectOwn(): Promise<void> {
   lives.get('own')?.stop();
   lives.delete('own');
   for (const n of get().items) if (n.place === 'own') await forgetNotebook(n.id);
+  await forgetPlanner('own');
   await setOwn(null);
   set({ ownProblem: null });
   setItems(get().items.filter((n) => n.place !== 'own'));

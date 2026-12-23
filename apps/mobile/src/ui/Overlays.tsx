@@ -115,18 +115,21 @@ function MenuLayer({ layer, top }: { layer: Layer; top: boolean }) {
   const covered = useCovered();
   const box = useRef<ViewInstance>(null);
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  // It stays on the side where it was, also when there is less in it later.
+  const fit = (w: number, h: number) => setSize((s) => ({ w, h: Math.max(h, s?.h ?? 0) }));
   useFocusTrap(box, top, 'menu');
   const a = layer.anchor!;
   const edge = 10;
   const room = { below: height - (covered || insets.bottom) - edge - (a.y + a.h + 6), above: a.y - 6 - insets.top - edge };
   const wanted = size?.h ?? 0;
   const below = wanted <= room.below || room.below >= room.above;
-  const maxHeight = Math.max(160, below ? room.below : room.above);
+  // At first it may be as high as it likes, to find out where it fits.
+  const maxHeight = Math.max(160, !size ? Math.max(room.below, room.above) : below ? room.below : room.above);
   const w = size?.w ?? layer.width ?? 240;
   const left = Math.max(edge + insets.left, Math.min(width - insets.right - edge - w, layer.align === 'end' ? a.x + a.w - w : a.x));
   useLayoutEffect(() => {
     // Measured before the first paint in a browser, so the menu does not jump.
-    box.current?.measure((_x, _y, mw, mh) => setSize({ w: mw, h: mh }));
+    box.current?.measure((_x, _y, mw, mh) => fit(mw, mh));
   }, []);
   return (
     <View style={FILL} aria-hidden={!web && !top} accessibilityViewIsModal onAccessibilityEscape={() => closeLayer(layer.id)}>
@@ -134,7 +137,7 @@ function MenuLayer({ layer, top }: { layer: Layer; top: boolean }) {
       <View
         ref={box}
         tabIndex={-1}
-        onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}
+        onLayout={(e) => fit(e.nativeEvent.layout.width, e.nativeEvent.layout.height)}
         style={{
           position: 'absolute',
           left,

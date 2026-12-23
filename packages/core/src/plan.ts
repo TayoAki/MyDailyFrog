@@ -145,6 +145,9 @@ export function longDay(day: Day, today: Day): string {
   return `${LONG_DAYS[weekdayOf(day)]}, ${LONG_MONTHS[m - 1]} ${d}${day.slice(0, 4) === today.slice(0, 4) ? '' : `, ${y}`}`;
 }
 
+/** "December 24", with the year when it is not the one of `today`. */
+export const monthDay = (day: Day, today: Day): string => longDay(day, today).replace(/^\w+, /, '');
+
 export const monthLabel = (day: Day): string => `${LONG_MONTHS[parts(day)[1] - 1]} ${day.slice(0, 4)}`;
 
 /** "December 21 – 27" or "Dec 28 – Jan 3", with a year when it is not the one of `today`. */
@@ -244,13 +247,13 @@ export function planWhen(item: Pick<PlanItem, 'date' | 'minute' | 'length' | 're
   return item.minute === null ? day : `${day}, ${spanLabel(item.minute, item.length)}`;
 }
 
-/** "10 minutes before". */
+/** "10 min before". */
 export function remindLabel(minutes: number | null): string {
   if (minutes === null) return 'No reminder';
   if (minutes === 0) return 'When it starts';
   if (minutes === 1440) return 'The day before';
   if (minutes % 60 === 0) return minutes === 60 ? '1 hour before' : `${minutes / 60} hours before`;
-  return `${minutes} minutes before`;
+  return `${minutes} min before`;
 }
 
 // Ticking off
@@ -280,6 +283,17 @@ export function mergeItems(mine: PlanItem, arriving: PlanItem): PlanItem {
   const ticks = { ...mine.ticks };
   for (const [day, at] of Object.entries(arriving.ticks)) if (Math.abs(at) > Math.abs(ticks[day] ?? 0)) ticks[day] = at;
   return { ...(arriving.updatedAt >= mine.updatedAt ? arriving : mine), ticks };
+}
+
+/** Takes a change back. It counts as a new one, so that other devices take it back as well. */
+export function restoreItem(before: PlanItem, now: PlanItem | undefined, at: number): PlanItem {
+  const ticks = { ...before.ticks };
+  for (const key of Object.keys({ ...before.ticks, ...now?.ticks })) {
+    const newest = now?.ticks[key] ?? before.ticks[key]!;
+    const done = (before.ticks[key] ?? 0) > 0;
+    ticks[key] = newest > 0 === done ? newest : Math.max(at, Math.abs(newest) + 1) * (done ? 1 : -1);
+  }
+  return { ...before, ticks, updatedAt: Math.max(at, (now ?? before).updatedAt + 1) };
 }
 
 // Looking at days
@@ -362,6 +376,40 @@ export function someday(items: Iterable<PlanItem>): PlanEntry[] {
   for (const item of items) if (!item.date) out.push({ item, day: null, done: isDone(item, null) });
   return out.sort(byPlace);
 }
+
+// Reminders
+
+/** Somebody wants to hear about something at a certain moment. */
+export interface PlanReminder {
+  item: PlanItem;
+  /** The day it falls on. The reminder can come before that. */
+  day: Day;
+  at: number;
+}
+
+/** The next reminders after a moment, at most this many days ahead. What is done needs none. */
+export function nextReminders(items: Iterable<PlanItem>, after: number, days: number, max: number): PlanReminder[] {
+  const out: PlanReminder[] = [];
+  const today = dayOf(after);
+  for (const item of items) {
+    const { date, minute, remind } = item;
+    if (!date || minute === null || remind === null) continue;
+    const put = (day: Day) => {
+      const at = momentOf(day, minute - remind);
+      if (at > after && !isDone(item, day)) out.push({ item, day, at });
+    };
+    const last = addDays(today, days + Math.ceil(remind / 1440));
+    if (!item.repeat) {
+      if (date >= today && date <= last) put(date);
+      continue;
+    }
+    for (let n = dayNumber(date > today ? date : today); n <= dayNumber(last); n++) if (fallsOn(item, dayFrom(n))) put(dayFrom(n));
+  }
+  return out.sort((a, b) => a.at - b.at || byPlace({ item: a.item, day: a.day, done: false }, { item: b.item, day: b.day, done: false })).slice(0, max);
+}
+
+/** "Today at 3:00 PM". A reminder can arrive late, so it does not say how many minutes are left. */
+export const reminderLabel = ({ item, day, at }: PlanReminder): string => `${dayLabel(day, dayOf(at))} at ${clockLabel(item.minute!)}`;
 
 /** Things that start when they start: how tall one is that has no length. */
 export const SHORT = 30;

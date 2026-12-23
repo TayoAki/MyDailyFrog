@@ -72,6 +72,8 @@ export interface Edit {
   /** Page to return to when this is undone. */
   pageId?: Id | null;
   key?: string;
+  /** Not made by the person, so there is nothing for them to undo. */
+  quiet?: boolean;
 }
 
 const EMPTY: PageElement[] = [];
@@ -253,6 +255,10 @@ export class Notebook {
     for (const el of edit.elements ?? []) step.elements.set(el.id, [this.find(el.pageId, el.id), el]);
     for (const el of edit.remove ?? []) step.elements.set(el.id, [el, null]);
     if (!step.pages.size && !step.elements.size) return;
+    if (edit.quiet) {
+      this.put(step, 1);
+      return;
+    }
 
     const last = this.done.at(-1);
     if (step.key && last?.key === step.key && step.at - last.at < 60_000) {

@@ -1,11 +1,13 @@
 import { api } from '@/data/api';
 import { unsentNotebooks } from '@/data/notebook';
+import { plannerUnsent } from '@/data/planner';
 import { remote, setUser, signOut, useSession } from '@/data/session';
 import { askText, confirm } from '@/ui/Dialog';
 import { closeAll } from '@/ui/overlay';
 
 export async function leaveAccount(): Promise<void> {
-  const unsent = await unsentNotebooks();
+  const { length } = await unsentNotebooks();
+  const unsent = [length ? (length === 1 ? 'one notebook' : `${length} notebooks`) : '', plannerUnsent() ? 'your planner' : ''].filter(Boolean);
   if (!unsent.length) {
     closeAll();
     await signOut();
@@ -13,7 +15,7 @@ export async function leaveAccount(): Promise<void> {
   }
   confirm({
     title: 'Sign out anyway?',
-    body: `Changes to ${unsent.length === 1 ? 'one notebook have' : `${unsent.length} notebooks have`} not reached the server yet. Signing out removes them from this device for good.`,
+    body: `Changes to ${unsent.join(' and ')} have not reached the server yet. Signing out removes them from this device for good.`,
     action: 'Sign out',
     danger: true,
     run: async () => {

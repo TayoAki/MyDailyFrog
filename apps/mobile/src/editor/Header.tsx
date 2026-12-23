@@ -1,15 +1,16 @@
-import { clock, colors } from '@frog/core';
+import { clock, colors, dayOfPage } from '@frog/core';
 import { useMemo, useRef } from 'react';
 import { View, type ViewInstance } from 'react-native';
 import { useStore } from 'zustand';
 import { useLibrary } from '@/data/library';
+import { homeBook, usePlanner } from '@/data/planner';
 import { useSession } from '@/data/session';
 import { useBook } from '@/data/useNotebook';
 import { voiceOf } from '@/data/voice';
 import { shareNotebook } from '@/dialogs/Share';
 import { useInsets } from '@/lib/insets';
 import { useLayout } from '@/lib/layout';
-import { openShelf } from '@/lib/open';
+import { openPlan, openShelf } from '@/lib/open';
 import { AccountButton } from '@/shelf/AccountButton';
 import { openNotebookMenu } from '@/shelf/notebookMenu';
 import { Button, IconButton, LinkButton } from '@/ui/Button';
@@ -102,6 +103,9 @@ export function Header({ editor, onKeep }: HeaderProps) {
   const title = useRef<ViewInstance>(null);
   const more = useRef<ViewInstance>(null);
   const name = summary?.title ?? '';
+  // The pages for single days belong to the planner.
+  const daily = usePlanner(() => homeBook()?.notebookId) === editor.notebook.id;
+  const back = daily ? { to: 'Planner', tip: 'Back to the planner', go: () => openPlan((page && dayOfPage(page.id)) ?? undefined) } : { to: 'Shelf', tip: 'Back to the shelf', go: openShelf };
 
   const menu = () => title.current && item && openNotebookMenu(title.current, item, 'start');
   const share = summary?.role === 'owner' ? () => shareNotebook(summary) : null;
@@ -113,7 +117,7 @@ export function Header({ editor, onKeep }: HeaderProps) {
     return (
       <View style={top}>
         <View style={{ height: 56, flexDirection: 'row', alignItems: 'center', paddingLeft: 4 + insets.left, paddingRight: 8 + insets.right }}>
-          <IconButton icon="left" tip="Shelf" size={40} onPress={openShelf} />
+          <IconButton icon="left" tip={back.to} size={40} onPress={back.go} />
           <Press ref={title} disabled={!item} aria-haspopup="menu" aria-label={`Options for ${name}`} onPress={menu} style={{ flex: 1, opacity: 1, justifyContent: 'center', paddingRight: 6 }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 2 }}>
               <T bold size={16} numberOfLines={1} selectable={false} style={{ flexShrink: 1 }}>
@@ -155,10 +159,10 @@ export function Header({ editor, onKeep }: HeaderProps) {
     <View style={top}>
       <View style={{ height: 82, flexDirection: 'row', alignItems: 'center', gap: 11, paddingLeft: insets.left + (roomy ? 30 : 16), paddingRight: insets.right + (roomy ? 32 : 18) }}>
         {user ? (
-          <Press tip="Back to the shelf" onPress={openShelf} hover={{ opacity: 0.7 }} style={{ flexDirection: 'row', alignItems: 'center', height: 44 }}>
+          <Press tip={back.tip} onPress={back.go} hover={{ opacity: 0.7 }} style={{ flexDirection: 'row', alignItems: 'center', height: 44 }}>
             <Icon name="left" size={20} />
             <T size={18} selectable={false}>
-              Shelf{roomy ? ' /' : ''}
+              {roomy ? `${back.to} /` : back.to}
             </T>
           </Press>
         ) : (

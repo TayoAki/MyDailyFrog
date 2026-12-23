@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 
 /** The time, renewed every minute, for labels such as "5m ago". */
@@ -21,15 +22,18 @@ export function useSettled<T>(value: T, ms: number): T {
   return settled;
 }
 
-/** Names the tab of the browser while a screen is open. */
+/** Names the tab of the browser while a screen is in front. */
 export function useTitle(title: string): void {
-  useEffect(() => {
-    if (Platform.OS !== 'web') return;
-    document.title = title;
-    return () => {
-      document.title = 'My Daily Frog';
-    };
-  }, [title]);
+  useFocusEffect(
+    useCallback(() => {
+      if (Platform.OS !== 'web') return;
+      document.title = title;
+      return () => {
+        // The next screen may have set its own already.
+        if (document.title === title) document.title = 'My Daily Frog';
+      };
+    }, [title]),
+  );
 }
 
 export const isMac = Platform.OS === 'web' && /Mac|iP(hone|ad|od)/.test(navigator.platform);

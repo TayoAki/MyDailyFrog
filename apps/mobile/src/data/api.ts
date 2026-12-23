@@ -7,11 +7,14 @@ import type {
   Attachment,
   Id,
   LinkAccess,
+  LocalTime,
   Me,
   NewNotebook,
   Notification,
   NotebookSummary,
   Op,
+  PlanChanges,
+  PlanOp,
   Schedule,
   ScheduleInput,
   SearchHit,
@@ -104,6 +107,9 @@ async function call<T>(remote: Remote, path: string, o: Options, read: (res: Res
 const json = <T>(remote: Remote, path: string, o: Options = {}): Promise<T> => call(remote, path, o, (res) => res.json() as Promise<T>);
 const nb = (id: Id) => `/notebooks/${encodeURIComponent(id)}`;
 
+/** Where a conversation with Pip is: about a notebook, or about the planner. */
+export const chatAbout = (notebook: Id | null): string => (notebook ? nb(notebook) : '/plan');
+
 export const api = {
   config: (r: Remote) => json<ServerConfig>(r, '/config', { timeout: 10_000 }),
   me: (r: Remote) => json<Me>(r, '/me'),
@@ -134,9 +140,14 @@ export const api = {
   openLink: async (r: Remote, token: string) => (await json<{ notebook: NotebookSummary }>(r, `/links/${encodeURIComponent(token)}`)).notebook,
   joinLink: async (r: Remote, token: string) => (await json<{ notebook: NotebookSummary }>(r, `/links/${encodeURIComponent(token)}/join`, { method: 'POST' })).notebook,
 
-  chat: async (r: Remote, id: Id) => (await json<{ messages: ChatMessage[] }>(r, `${nb(id)}/chat`)).messages,
-  clearChat: (r: Remote, id: Id) => json(r, `${nb(id)}/chat`, { method: 'DELETE' }),
-  markAdded: (r: Remote, id: Id, message: Id) => json(r, `${nb(id)}/chat/${message}/added`, { method: 'POST' }),
+  chat: async (r: Remote, at: string) => (await json<{ messages: ChatMessage[] }>(r, `${at}/chat`)).messages,
+  clearChat: (r: Remote, at: string) => json(r, `${at}/chat`, { method: 'DELETE' }),
+  /** Tells Pip that a draft was put on a page, or a plan in the planner. */
+  markTaken: (r: Remote, at: string, message: Id, what: 'added' | 'planned') => json(r, `${at}/chat/${message}/${what}`, { method: 'POST' }),
+  attach: (r: Remote, at: string, file: Id, body: BodyInit, type: string) => json(r, `${at}/files/${file}`, { method: 'PUT', body, type, timeout: 120_000 }),
+
+  planChanges: (r: Remote, since: number) => json<PlanChanges>(r, `/plan/changes?since=${since}`, { timeout: 60_000 }),
+  syncPlan: (r: Remote, ops: PlanOp[], since: number) => json<PlanChanges>(r, '/plan/sync', { json: { ops, since }, timeout: 60_000 }),
 
   voiceNotes: async (r: Remote, id: Id) => (await json<{ notes: VoiceNote[] }>(r, `${nb(id)}/voice`)).notes,
   startVoice: (r: Remote, id: Id, note: { id: Id; pageId: Id; language: string }) => json<{ note: VoiceNote }>(r, `${nb(id)}/voice`, { json: note }),
@@ -169,8 +180,8 @@ export interface Question {
 }
 
 /** Asks Pip and calls `onEvent` for every line of the streamed answer. */
-export function askPip(remote: Remote, id: Id, question: Question, onEvent: (event: ChatEvent) => void, signal: AbortSignal): Promise<void> {
-  return call(remote, `${nb(id)}/chat`, { json: question, signal, stream: true, timeout: 60_000 }, async (res) => {
+export function askPip(remote: Remote, at: string, question: Question & { now: LocalTime }, onEvent: (event: ChatEvent) => void, signal: AbortSignal): Promise<void> {
+  return call(remote, `${at}/chat`, { json: question, signal, stream: true, timeout: 60_000 }, async (res) => {
     const reader = res.body?.getReader();
     if (!reader) throw new ApiError('No answer came back.', 0, 'offline');
     const decoder = new TextDecoder();

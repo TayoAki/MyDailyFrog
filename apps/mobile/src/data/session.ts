@@ -45,14 +45,14 @@ export function remote(place: Place): Remote {
   return place === 'own' && s.own ? { base: s.own.base, token: s.own.token } : { base: s.base, token: s.token };
 }
 
-/** Work that has to happen when somebody signs in or out, such as loading the shelf. */
-type Listener = (event: 'in' | 'out') => void;
+/** Work that has to happen when somebody signs in or out, such as loading the shelf. A promise says that it goes on. */
+type Listener = (event: 'in' | 'out') => unknown;
 const listeners = new Set<Listener>();
 export function onSession(run: Listener): () => void {
   listeners.add(run);
   return () => listeners.delete(run);
 }
-const tell = (event: 'in' | 'out') => listeners.forEach((l) => l(event));
+const tell = (event: 'in' | 'out'): Promise<unknown> => Promise.allSettled([...listeners].map((l) => l(event)));
 
 export async function refreshConfig(): Promise<void> {
   try {
@@ -72,7 +72,7 @@ export async function startSession(): Promise<void> {
   }
   // The shelf opens from what is on the device. The server is asked in the background.
   set({ phase: 'in', token, user });
-  tell('in');
+  void tell('in');
   api.me(remote('cloud')).then(
     ({ user: fresh }) => setUser(fresh),
     () => {},
@@ -91,20 +91,22 @@ export async function signIn(token: string, user: Account): Promise<void> {
   await setSecret('frog.token', token);
   await save({ 'session/user': user, 'session/base': get().base });
   set({ phase: 'in', token, user });
-  tell('in');
+  void tell('in');
 }
 
 async function forget(): Promise<void> {
-  await drop([...(await keys('nb/')), ...(await keys('shelf/')), 'session/user']);
+  await drop([...(await keys('nb/')), ...(await keys('plan/')), ...(await keys('shelf/')), 'session/user']);
   await Promise.all([dropFiles(), dropSpeech()]).catch(() => {});
   await setSecret('frog.own', null);
 }
 
 export async function signOut(): Promise<void> {
   const cloud = remote('cloud');
-  tell('out');
+  const closing = tell('out');
   set({ phase: 'out', token: null, user: null, own: null });
   await setSecret('frog.token', null);
+  // What is open is stored when it closes. Only after that it can be taken off the device.
+  await closing;
   await forget();
   await api.signOut(cloud).catch(() => {});
 }
@@ -139,7 +141,7 @@ whenSignedOut((r) => {
   const s = get();
   // The notebooks stay on the device, so nothing unsent is lost. They open again after signing in.
   if (s.phase === 'in' && r.token === s.token && r.base === s.base) {
-    tell('out');
+    void tell('out');
     set({ phase: 'out', token: null });
     void setSecret('frog.token', null);
   }

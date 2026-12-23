@@ -75,8 +75,10 @@ export class Planner {
         const known = this.db.get<Row>('SELECT id, data, updated_at FROM plan_items WHERE user_id = ? AND id = ?', user.id, id);
         if (op.op === 'item.delete') {
           const at = Math.min(op.at, now);
-          if (known?.data && known.updated_at <= at) put(id, null, at);
-          else if (known?.data) different.add(id);
+          if (known?.data && known.updated_at <= at) {
+            put(id, null, at);
+            room++;
+          } else if (known?.data) different.add(id);
           continue;
         }
         // A device with a fast clock must not win forever.

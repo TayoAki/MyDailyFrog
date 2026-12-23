@@ -2,6 +2,7 @@ import type { ViewInstance } from 'react-native';
 import { duplicate, leave, removeForever, setFavorite, setTrashed, withNotebook, type ShelfItem } from '@/data/library';
 import { chooseCover } from '@/dialogs/ChooseCover';
 import { exportNotebook } from '@/dialogs/Export';
+import { planFrom } from '@/dialogs/PlanItem';
 import { shareNotebook } from '@/dialogs/Share';
 import { askText, confirm } from '@/ui/Dialog';
 import { openMenu } from '@/ui/Menu';
@@ -50,6 +51,7 @@ export function openNotebookMenu(anchor: ViewInstance | Box, item: ShelfItem, al
       },
       edit && { label: 'Change cover', icon: 'book', run: () => chooseCover(item) },
       { label: 'Duplicate', icon: 'copy', run: () => attempt(duplicate(item.id).then(() => toast('The copy is on your shelf.'))) },
+      { label: 'Add to planner', icon: 'calendar', run: () => planFrom({ notebookId: item.id }) },
       'divider',
       { label: 'Share', icon: 'share', run: () => shareNotebook(item) },
       { label: 'Export', icon: 'download', run: () => exportNotebook(item) },

@@ -1,0 +1,25 @@
+import { colors } from '@frog/core';
+import type { ReactNode } from 'react';
+import { View, type StyleProp, type ViewStyle } from 'react-native';
+import { T } from '@/ui/Text';
+
+/** A white sheet with a heading above it, for one part of a day. */
+export function Card({ title, count, action, children, style }: { title: string; count?: number; action?: ReactNode; children: ReactNode; style?: StyleProp<ViewStyle> }) {
+  return (
+    <View>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 32, marginBottom: 8, marginHorizontal: 4 }}>
+        <T heading={2} bold size={18} style={{ flexShrink: 1 }}>
+          {title}
+        </T>
+        {count ? (
+          <T size={16} color={colors.muted}>
+            {count}
+          </T>
+        ) : null}
+        <View style={{ flex: 1 }} />
+        {action}
+      </View>
+      <View style={[{ backgroundColor: colors.white, borderWidth: 1, borderColor: '#dfe7dc', borderRadius: 18, overflow: 'hidden' }, style]}>{children}</View>
+    </View>
+  );
+}

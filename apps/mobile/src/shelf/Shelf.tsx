@@ -1,8 +1,9 @@
-import { colors, greeting, timeAgo, type SearchHit } from '@frog/core';
+import { colors, greeting, planOn, progress, timeAgo, type SearchHit } from '@frog/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, Platform, RefreshControl, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { api } from '@/data/api';
 import { refreshShelf, useLibrary, type ShelfItem } from '@/data/library';
+import { usePlanner } from '@/data/planner';
 import { remote, useSession } from '@/data/session';
 import { newNotebook } from '@/dialogs/NewNotebook';
 import { Cover } from '@/draw/Cover';
@@ -11,7 +12,8 @@ import { isMac, useKeys, useNow, useSettled } from '@/lib/hooks';
 import { useInsets } from '@/lib/insets';
 import { DISMISS_KEYBOARD } from '@/lib/keyboard';
 import { useLayout } from '@/lib/layout';
-import { openPage } from '@/lib/open';
+import { openPage, openPlan } from '@/lib/open';
+import { useClock } from '@/planner/today';
 import { Button, IconButton, Spinner } from '@/ui/Button';
 import { Input } from '@/ui/Field';
 import { Icon } from '@/ui/Icon';
@@ -21,6 +23,7 @@ import { Press } from '@/ui/Press';
 import { T } from '@/ui/Text';
 import { AccountButton } from './AccountButton';
 import { openNotebookMenu } from './notebookMenu';
+import { BottomNav, TopBar } from './TopBar';
 
 type Tab = 'all' | 'favorites' | 'trash';
 type Sort = 'edited' | 'created' | 'title';
@@ -155,11 +158,27 @@ function Tabs({ tab, counts, onTab, sort, onSort, compact }: { tab: Tab; counts:
   );
 }
 
+/** What the planner says about today, as a way to get there. */
+function useToday(): string | null {
+  const { today } = useClock();
+  const items = usePlanner((s) => s.items);
+  return useMemo(() => {
+    const plan = planOn(items.values(), today);
+    const { done, all } = progress(plan);
+    const left = all - done;
+    const { frog } = plan;
+    if (frog && !frog.done) return `Today’s frog: ${frog.item.title}`;
+    if (left) return `${left === 1 ? 'One thing' : `${left} things`} ${frog ? 'left' : 'to do'} today`;
+    return all ? 'Everything is done for today' : null;
+  }, [items, today]);
+}
+
 export function Shelf() {
   const { width, size, compact } = useLayout();
   const wide = size === 'wide';
   const insets = useInsets();
   const now = useNow();
+  const plan = useToday();
   const user = useSession((s) => s.user);
   const own = useSession((s) => s.own);
   const { items, loaded, offline, ownProblem } = useLibrary();
@@ -235,32 +254,24 @@ export function Shelf() {
     />
   );
 
-  // The name is seven times as wide as high. It has to fit next to the buttons, and the search field takes what is left.
-  const name = compact ? Math.min(23, (width - 190) / 7) : Math.min(34, width / 29);
-  const header = (
-    <View style={{ backgroundColor: colors.white, paddingTop: insets.top, borderBottomWidth: 1, borderColor: '#f0f1ea', zIndex: 1 }}>
-      <View style={{ height: compact ? 64 : 83, flexDirection: 'row', alignItems: 'center', gap: compact ? 8 : 19, paddingLeft: compact ? 20 + insets.left : 66 * Math.min(1, width / 1440), paddingRight: compact ? 16 + insets.right : 72 * Math.min(1, width / 1440) }}>
-        {compact && searching ? (
-          field
+  const header =
+    compact && searching ? (
+      <TopBar at="shelf" alone>
+        {field}
+      </TopBar>
+    ) : (
+      <TopBar at="shelf">
+        {compact ? <IconButton icon="search" tip="Search notebooks" onPress={() => setSearching(true)} /> : field}
+        {compact ? (
+          <Press tip="New notebook" onPress={newNotebook} hover={{ backgroundColor: '#0f4030' }} style={{ width: 42, height: 42, borderRadius: 13, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginRight: 4 }}>
+            <Icon name="plus" color={colors.white} />
+          </Press>
         ) : (
-          <>
-            <T font="serif" bold size={name} numberOfLines={1} selectable={false} style={{ flexGrow: 1, flexShrink: compact ? 1 : 0 }}>
-              My Daily Frog
-            </T>
-            {compact ? <IconButton icon="search" tip="Search notebooks" onPress={() => setSearching(true)} /> : field}
-            {compact ? (
-              <Press tip="New notebook" onPress={newNotebook} hover={{ backgroundColor: '#0f4030' }} style={{ width: 42, height: 42, borderRadius: 13, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center', marginRight: 4 }}>
-                <Icon name="plus" color={colors.white} />
-              </Press>
-            ) : (
-              <Button kind="primary" icon="plus" label="New notebook" onPress={newNotebook} style={{ minWidth: wide ? 187 : 0 }} />
-            )}
-            <AccountButton size={compact ? 40 : 48} gap={compact ? 0 : 4} />
-          </>
+          <Button kind="primary" icon="plus" label="New notebook" onPress={newNotebook} style={{ minWidth: wide ? 187 : 0 }} />
         )}
-      </View>
-    </View>
-  );
+        <AccountButton size={compact ? 40 : 48} gap={compact ? 0 : 4} />
+      </TopBar>
+    );
 
   const first = (user?.name ?? '').trim().split(/\s+/)[0];
   const hero = q ? (
@@ -284,6 +295,13 @@ export function Shelf() {
             <Press onPress={() => openPage(latest.id)} hitSlop={6} style={{ marginTop: compact ? 6 : 8, alignSelf: 'flex-start', maxWidth: '100%' }}>
               <T size={compact ? 16 : 19} line={compact ? 23 : 28}>
                 Pick up where you left off in {latest.title}{'\u00a0'}↗
+              </T>
+            </Press>
+          ) : null}
+          {plan ? (
+            <Press onPress={() => openPlan()} hitSlop={4} style={{ marginTop: compact ? 5 : 3, alignSelf: 'flex-start', maxWidth: '100%' }}>
+              <T size={compact ? 16 : 19} line={compact ? 23 : 28}>
+                {plan}{'\u00a0'}↗
               </T>
             </Press>
           ) : null}
@@ -318,7 +336,7 @@ export function Shelf() {
         renderItem={({ item }) => <Card item={item} width={cover} now={now} />}
         ListHeaderComponent={hero}
         ListEmptyComponent={!loaded ? <Spinner label="Opening your shelf…" /> : q && (found.length || hits.q !== q) ? undefined : <Empty tab={tab} query={q} />}
-        contentContainerStyle={{ paddingHorizontal: side, paddingBottom: insets.bottom + 40 }}
+        contentContainerStyle={{ paddingHorizontal: side, paddingBottom: 40 + (wide ? insets.bottom : 0) }}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode={DISMISS_KEYBOARD}
         refreshControl={
@@ -331,6 +349,7 @@ export function Shelf() {
           />
         }
       />
+      <BottomNav at="shelf" />
     </View>
   );
 }

@@ -17,6 +17,7 @@ const found = (...pages) => ({ type: 'web_search_tool_result', tool_use_id: 'srv
 const cite = (url, title) => ({ type: 'web_search_result_location', url, title, cited_text: 'Water is split.', encrypted_index: 'x' });
 const say = (text, citations) => ({ type: 'text', text, ...(citations ? { citations } : {}) });
 const propose = (input) => ({ type: 'tool_use', id: 'tool_1', name: 'propose_page', input });
+const plan = (input) => ({ type: 'tool_use', id: 'tool_2', name: 'propose_plan', input });
 
 const LEAF = {
   type: 'diagram',
@@ -33,6 +34,34 @@ const LEAF = {
   ],
 };
 
+/** Answers about the planner. The words before the question say what day it is, and give a number to what can move. */
+function planner(question, about) {
+  const today = about.match(/It is [^\n]*?(\d{4}-\d{2}-\d{2})/)?.[1] ?? '2026-01-01';
+  const day = (after) => new Date(Date.parse(`${today}T12:00:00Z`) + after * 86_400_000).toISOString().slice(0, 10);
+  if (/did not finish/i.test(question)) {
+    const old = about.match(/Left from before:\n((?:\d+\. .*\n)+)/)?.[1] ?? '';
+    const items = [...old.matchAll(/^(\d+)\. (.+?) \((?:the frog|to do)/gm)].map(([, number, title], i) => ({ number: Number(number), title, date: day(i + 1), kind: 'todo' }));
+    if (!items.length) return [[say('Nothing is left from before. Well done.')], 'end_turn'];
+    return [[plan({ message: 'I spread what was left over the next days.', title: 'Fresh starts', items })], 'tool_use'];
+  }
+  return [
+    [
+      plan({
+        message: 'Your biology exam is in a week. Here is a little for each day, with the hardest part first.',
+        title: 'Study plan for biology',
+        items: [
+          { title: 'Read chapter 8', date: day(1), kind: 'todo', minutes: 45, frog: true },
+          { title: 'Draw the Calvin cycle from memory', date: day(2), time: '16:00', minutes: 50, kind: 'todo' },
+          { title: 'Go over flash cards', date: day(1), kind: 'todo', repeat: { every: 'day', until: day(6) }, note: 'Ten minutes are enough.' },
+          { title: 'Take a practice test', date: day(5), kind: 'todo', minutes: 90, frog: true },
+          { title: 'Biology exam', date: day(7), time: '09:00', minutes: 120, kind: 'event', note: 'Room 204' },
+        ],
+      }),
+    ],
+    'tool_use',
+  ];
+}
+
 /** Picks an answer by the words of the question. */
 function script(body) {
   const system = body.system.map((s) => s.text).join('\n');
@@ -47,7 +76,16 @@ function script(body) {
       'tool_use',
     ];
   }
-  if (!body.tools.some((t) => t.name === 'propose_page')) {
+  const can = (name) => body.tools.some((t) => t.name === name);
+  const about = body.messages.at(-1).content.map((c) => c.text ?? '').join('\n');
+  if (/fail/i.test(question)) return 500;
+  if (/slow/i.test(question)) return [[say('One step at a time. '.repeat(60))], 'end_turn'];
+  if (can('propose_plan') && !can('propose_page')) {
+    if (/^(?:hi|hello|thanks)/i.test(question)) return [[say('Tell me what is coming up, and I will make a plan for it.')], 'end_turn'];
+    return planner(question, about);
+  }
+  if (can('propose_plan') && /exam|deadline|when to study/i.test(question)) return planner(question, about);
+  if (!can('propose_page')) {
     return [
       [
         search('where does the oxygen in photosynthesis come from'),
@@ -57,8 +95,6 @@ function script(body) {
       'end_turn',
     ];
   }
-  if (/fail/i.test(question)) return 500;
-  if (/slow/i.test(question)) return [[say('One step at a time. '.repeat(60))], 'end_turn'];
   if (/lecture into study notes/i.test(question)) {
     return [
       [

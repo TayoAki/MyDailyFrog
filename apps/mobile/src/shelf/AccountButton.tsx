@@ -35,7 +35,7 @@ function openAccountMenu(anchor: ViewInstance, unread: number): void {
         hint: unread ? `${unread} new` : undefined,
         run: () => void openPopover(anchor, (close) => <News close={close} />, { align: 'end', width: Math.min(360, Dimensions.get('window').width - 20), onClose: () => void readNotifications() }),
       },
-      { label: 'Scheduled tasks', icon: 'calendar', run: openSchedules },
+      { label: 'Scheduled tasks', icon: 'clock', run: openSchedules },
       { label: 'Settings', icon: 'settings', run: openSettings },
       'divider',
       { label: 'Sign out', icon: 'signOut', run: () => void leaveAccount() },

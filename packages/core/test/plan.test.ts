@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   acceptDraft,
+  addDays,
   addMonths,
   changeItem,
   type Day,
@@ -20,6 +21,7 @@ import {
   monthDays,
   newPlanItem,
   nextDay,
+  nextReminders,
   PAGE_H,
   PAGE_W,
   type PageElement,
@@ -31,6 +33,8 @@ import {
   type PlanWords,
   progress,
   readPlan,
+  reminderLabel,
+  restoreItem,
   someday,
   spanLabel,
   tickItem,
@@ -136,6 +140,53 @@ describe('ticking off', () => {
     const weekly = changeItem(done, { repeat: every('week', [3]) }, NOW + 1);
     assert.deepEqual([isDone(weekly, today), isDone(weekly, '2026-12-30')], [true, false]);
     assert.ok(isDone(changeItem(weekly, { repeat: null }, NOW + 2), today));
+  });
+});
+
+describe('taking something back', () => {
+  it('brings back the words and the ticks, also after somebody deleted it', () => {
+    const before = tickItem(item('Read', { repeat: every('day') }), today, true, NOW);
+    const after = tickItem(tickItem(changeItem(before, { title: 'Write' }, NOW + 5), today, false, NOW + 6), addDays(today, 1), true, NOW + 7);
+    const back = restoreItem(before, after, NOW + 9);
+    assert.equal(back.title, 'Read');
+    assert.deepEqual([isDone(back, today), isDone(back, addDays(today, 1))], [true, false]);
+    // Another device that has seen the change takes it back too.
+    assert.deepEqual(mergeItems(after, back), back);
+    const again = restoreItem(before, undefined, NOW + 20);
+    assert.ok(isDone(again, today) && again.updatedAt === NOW + 20);
+  });
+});
+
+describe('reminders', () => {
+  const at = (day: Day, h: number, m = 0) => new Date(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8)), h, m).getTime();
+  it('come before things start, the next one first', () => {
+    const list = [
+      item('Swimming', { minute: 17 * 60 + 30, repeat: every('week', [3, 5]) }),
+      item('Dentist', { minute: 15 * 60 }),
+      item('Trip', { minute: 0, date: '2026-12-26' }),
+      item('Too late', { minute: 10 * 60 + 20 }),
+      item('No time'),
+      { ...item('Quiet', { minute: 900 }), remind: null },
+    ].map((i) => (i.minute === null || i.title === 'Quiet' ? i : { ...i, remind: i.title === 'Trip' ? 1440 : 10 }));
+    const next = nextReminders(list, NOW, 7, 10);
+    assert.deepEqual(
+      next.map((r) => [r.item.title, r.day, r.at]),
+      [
+        ['Dentist', '2026-12-23', at('2026-12-23', 14, 50)],
+        ['Swimming', '2026-12-23', at('2026-12-23', 17, 20)],
+        ['Trip', '2026-12-26', at('2026-12-25', 0)],
+        ['Swimming', '2026-12-25', at('2026-12-25', 17, 20)],
+        ['Swimming', '2026-12-30', at('2026-12-30', 17, 20)],
+      ],
+    );
+    assert.deepEqual(next.slice(0, 3).map(reminderLabel), ['Today at 3:00 PM', 'Today at 5:30 PM', 'Tomorrow at 12:00 AM']);
+    assert.equal(nextReminders(list, NOW, 7, 2).length, 2);
+  });
+
+  it('are not needed for what is done', () => {
+    const swim = { ...item('Swimming', { minute: 1050, check: true, repeat: every('day') }), remind: 0 };
+    const done = tickItem(swim, today, true, NOW);
+    assert.equal(nextReminders([done], NOW, 1, 9)[0]!.day, addDays(today, 1));
   });
 });
 

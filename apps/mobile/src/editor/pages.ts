@@ -1,6 +1,8 @@
 import { byOrder, newId, ordersAfter, pageName, template, type Id, type Page } from '@frog/core';
 import type { ViewInstance } from 'react-native';
+import { useSession } from '@/data/session';
 import { exportNotebook } from '@/dialogs/Export';
+import { planFrom } from '@/dialogs/PlanItem';
 import { chooseTemplate } from '@/dialogs/Templates';
 import { askText } from '@/ui/Dialog';
 import { openMenu } from '@/ui/Menu';
@@ -68,6 +70,7 @@ export function openPageMenu(editor: Editor, anchor: ViewInstance | Box, page: P
   const { pages, summary } = editor.notebook.state;
   const at = pages.findIndex((p) => p.id === page.id);
   const edit = editor.notebook.canEdit;
+  const signedIn = useSession.getState().phase === 'in';
   openMenu(anchor, [
     edit && { label: 'Rename', icon: 'pen', run: () => renamePage(editor, page) },
     edit && { label: 'Duplicate', icon: 'copy', run: () => duplicatePage(editor, page) },
@@ -76,6 +79,7 @@ export function openPageMenu(editor: Editor, anchor: ViewInstance | Box, page: P
       icon: 'page',
       run: () => chooseTemplate(page.template, (id) => editor.notebook.edit({ pages: [{ ...page, template: id }], pageId: page.id })),
     },
+    signedIn && { label: 'Add to planner', icon: 'calendar', run: () => planFrom({ title: page.title, notebookId: editor.notebook.id, pageId: page.id }) },
     summary && { label: 'Export page', icon: 'download', run: () => exportNotebook(summary, { pageId: page.id, from: editor.notebook.remote }) },
     edit && 'divider',
     edit && { label: 'Move up', icon: 'arrowUp', disabled: at <= 0, run: () => movePage(editor, page, at - 1) },

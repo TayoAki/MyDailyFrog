@@ -1,5 +1,4 @@
 import { clockLabel, colors, LONG_DAYS, ordinal, pageName, timingLabel, whenLabel, zoneLabel, type Id, type Repeat, type Schedule, type Timing } from '@frog/core';
-import { getCalendars } from 'expo-localization';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { View, type ViewInstance } from 'react-native';
 import { api, ApiError } from '@/data/api';
@@ -7,6 +6,7 @@ import { placeOf, useLibrary } from '@/data/library';
 import { remote, useSession, type Place } from '@/data/session';
 import { useBook, useNotebook } from '@/data/useNotebook';
 import type { Editor } from '@/editor/editor';
+import { timezone as here } from '@/lib/clock';
 import { useNow } from '@/lib/hooks';
 import { useLayout } from '@/lib/layout';
 import { allowNotifications } from '@/lib/notifications';
@@ -38,8 +38,6 @@ const ZONES =
   'Pacific/Honolulu America/Anchorage America/Los_Angeles America/Phoenix America/Denver America/Mexico_City America/Chicago America/Bogota America/New_York America/Toronto America/Halifax America/Santiago America/Argentina/Buenos_Aires America/Sao_Paulo Atlantic/Azores Europe/Lisbon Europe/London Africa/Lagos Europe/Madrid Europe/Paris Europe/Berlin Europe/Rome Europe/Stockholm Africa/Johannesburg Africa/Cairo Europe/Athens Europe/Sofia Europe/Kyiv Europe/Istanbul Africa/Nairobi Asia/Riyadh Asia/Dubai Asia/Karachi Asia/Kolkata Asia/Dhaka Asia/Bangkok Asia/Jakarta Asia/Ho_Chi_Minh Asia/Singapore Asia/Manila Asia/Hong_Kong Asia/Shanghai Australia/Perth Asia/Seoul Asia/Tokyo Australia/Brisbane Australia/Sydney Pacific/Auckland'.split(
     ' ',
   );
-
-const here = (): string => getCalendars()[0]?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? 'UTC';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const isoDay = (d: Date) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

@@ -11,6 +11,7 @@ import { startLibrary, useLibrary } from '@/data/library';
 import { startSession, useSession } from '@/data/session';
 import { FONTS } from '@/lib/fonts';
 import { startNotifications } from '@/lib/notifications';
+import { startReminders } from '@/lib/reminders';
 import { Overlays, Screens } from '@/ui/Overlays';
 
 void SplashScreen.preventAutoHideAsync();
@@ -21,6 +22,7 @@ async function start(): Promise<void> {
   started = true;
   await startLibrary();
   startNotifications();
+  startReminders();
   await startSession();
 }
 
@@ -44,6 +46,8 @@ export default function Root() {
           <Stack screenOptions={{ headerShown: false, title: 'My Daily Frog', contentStyle: { backgroundColor: colors.shelf } }}>
             {/* Swiping from the edge would leave the notebook in the middle of a line. */}
             <Stack.Screen name="n/[id]" options={{ gestureEnabled: false }} />
+            {/* Next to the shelf rather than on top of it. */}
+            <Stack.Screen name="plan" options={{ animation: 'none' }} />
             <Stack.Screen name="s/[token]" options={{ gestureEnabled: false }} />
           </Stack>
         </Screens>

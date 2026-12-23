@@ -67,6 +67,11 @@ export interface PopoverOptions {
   onClose?: () => void;
 }
 
+export interface MenuOptions extends PopoverOptions {
+  /** A long menu opens at this row instead of the checked one. */
+  near?: number;
+}
+
 export function openPopover(anchor: ViewInstance | Box, content: Layer['content'], options: PopoverOptions = {}): () => void {
   const id = ++last;
   const show = (box: Box) => useOverlays.setState((s) => ({ layers: [...s.layers.filter((l) => l.kind !== 'menu'), { id, kind: 'menu', anchor: box, content, ...options }] }));
@@ -75,10 +80,11 @@ export function openPopover(anchor: ViewInstance | Box, content: Layer['content'
   return () => closeLayer(id);
 }
 
-export function toast(text: string, options: { tone?: Toast['tone']; action?: Toast['action'] } = {}): void {
+/** With `stay` it waits until somebody has seen it. */
+export function toast(text: string, options: { tone?: Toast['tone']; action?: Toast['action']; stay?: boolean } = {}): void {
   const id = ++last;
   useOverlays.setState((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text).slice(-2), { id, text, tone: options.tone ?? 'info', action: options.action }] }));
-  setTimeout(() => hideToast(id), options.action || options.tone === 'error' ? 7000 : 4000);
+  if (!options.stay) setTimeout(() => hideToast(id), options.action || options.tone === 'error' ? 7000 : 4000);
 }
 
 export function hideToast(id: number): void {

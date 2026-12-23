@@ -1,9 +1,12 @@
 import { newId, type Attachment, type ChatEvent, type ChatMessage, type ChatMode, type Id } from '@frog/core';
 import { createStore } from 'zustand/vanilla';
 import type { PickedFile } from '@/lib/attachments';
+import { localTime } from '@/lib/clock';
 import { load, save } from '@/lib/kv';
-import { api, ApiError, askPip, type Question } from './api';
+import { api, ApiError, askPip, chatAbout, type Question, type Remote } from './api';
 import type { Notebook } from './notebook';
+import type { PlanBook } from './planBook';
+import { sendPlans } from './planner';
 import { onSession } from './session';
 
 export const MAX_FILES = 5;
@@ -34,7 +37,18 @@ export interface ChatState {
   files: (Attachment & { ready: boolean })[];
 }
 
-/** The conversation with Pip about one notebook. It goes on while the panel is closed. */
+/** What somebody talks about with Pip: one notebook, or the planner. */
+export interface Subject {
+  /** Where this device keeps the conversation. */
+  key: string;
+  /** The same on the server, see `chatAbout`. */
+  at: string;
+  remote: Remote;
+  /** Sends what Pip should know about. */
+  sync: () => Promise<unknown>;
+}
+
+/** A conversation with Pip. It goes on while the panel is closed. */
 export class Chat {
   readonly store = createStore<ChatState>(() => ({ messages: null, problem: null, pending: null, failed: null, text: '', mode: 'ask', whole: false, files: [] }));
   private stop: AbortController | null = null;
@@ -42,7 +56,7 @@ export class Chat {
   private turn = 0;
   private asked: ChatMessage | null = null;
 
-  constructor(public notebook: Notebook) {}
+  constructor(public about: Subject) {}
 
   get state(): ChatState {
     return this.store.getState();
@@ -51,24 +65,20 @@ export class Chat {
     this.store.setState(change);
   }
 
-  private get key(): string {
-    return `nb/${this.notebook.id}/chat`;
-  }
-
   private keep(messages: ChatMessage[]): void {
     this.store.setState({ messages, problem: null });
-    void save({ [this.key]: messages });
+    void save({ [this.about.key]: messages });
   }
 
   async refresh(): Promise<void> {
     if (!this.state.messages) {
-      const known = await load<ChatMessage[]>(this.key);
+      const known = await load<ChatMessage[]>(this.about.key);
       if (known && !this.state.messages) this.store.setState({ messages: known });
     }
     if (this.state.pending) return;
     const { turn } = this;
     try {
-      const messages = await api.chat(this.notebook.remote, this.notebook.id);
+      const messages = await api.chat(this.about.remote, this.about.at);
       if (turn === this.turn) this.keep(messages);
     } catch (error) {
       if (this.state.messages || turn !== this.turn) return;
@@ -98,9 +108,9 @@ export class Chat {
     this.asked = null;
     this.store.setState({ pending: { question, text: '', doing: 'reading', detail: '' }, failed: null });
     try {
-      // Pip reads the page on the server, so everything on it has to be there first.
-      if (this.notebook.unsent) await this.notebook.sync();
-      if (!stop.signal.aborted) await askPip(this.notebook.remote, this.notebook.id, question, (event) => stop === this.stop && this.take(event), stop.signal);
+      // Pip reads pages and plans on the server, so everything has to be there first.
+      await this.about.sync();
+      if (!stop.signal.aborted) await askPip(this.about.remote, this.about.at, { ...question, now: localTime() }, (event) => stop === this.stop && this.take(event), stop.signal);
     } catch (error) {
       if (stop !== this.stop) return;
       if (!(error instanceof ApiError)) console.error(error);
@@ -151,7 +161,7 @@ export class Chat {
   }
 
   async clear(): Promise<void> {
-    await api.clearChat(this.notebook.remote, this.notebook.id);
+    await api.clearChat(this.about.remote, this.about.at);
     this.turn++;
     this.store.setState({ failed: null });
     this.keep([]);
@@ -160,13 +170,13 @@ export class Chat {
   /** Sends files ahead of the question about them. Fails when one of them did not arrive. */
   async attach(files: PickedFile[]): Promise<void> {
     const room = MAX_FILES - this.state.files.length;
-    if (this.notebook.unsent) await this.notebook.sync();
+    await this.about.sync();
     const sent = await Promise.allSettled(
       files.slice(0, room).map(async (f) => {
         const id = newId();
         this.store.setState((s) => ({ files: [...s.files, { id, name: f.name.slice(0, 200), kind: f.type === 'application/pdf' ? 'pdf' : 'image', ready: false }] }));
         try {
-          await api.upload(this.notebook.remote, this.notebook.id, id, f.data, f.type);
+          await api.attach(this.about.remote, this.about.at, id, f.data, f.type);
           this.store.setState((s) => ({ files: s.files.map((a) => (a.id === id ? { ...a, ready: true } : a)) }));
         } catch (error) {
           this.detach(id);
@@ -182,32 +192,45 @@ export class Chat {
     this.store.setState((s) => ({ files: s.files.filter((f) => f.id !== id) }));
   }
 
-  /** Remembers that an answer was put on a page. */
-  markAdded(message: Id): void {
+  /** Remembers that a draft was put on a page, or a plan in the planner. */
+  markTaken(message: Id, what: 'added' | 'planned', taken = true): void {
     const { messages } = this.state;
-    if (messages) this.keep(messages.map((m) => (m.id === message ? { ...m, added: true } : m)));
-    // Only helps Pip to know. The page itself is stored on its own.
-    void api.markAdded(this.notebook.remote, this.notebook.id, message).catch(() => {});
+    if (messages) this.keep(messages.map((m) => (m.id === message ? { ...m, [what]: taken } : m)));
+    // Only helps Pip to know. The page and the plans are stored on their own.
+    if (taken) void api.markTaken(this.about.remote, this.about.at, message, what).catch(() => {});
   }
 
   close(): void {
     this.stop?.abort();
     this.stop = null;
+    // A list that is still on its way is not stored anymore.
+    this.turn++;
   }
 }
 
-const chats = new Map<Id, Chat>();
+const chats = new Map<string, Chat>();
 
-export function chatOf(notebook: Notebook): Chat {
-  let chat = chats.get(notebook.id);
+function chatWith(about: Subject): Chat {
+  let chat = chats.get(about.key);
   if (!chat) {
-    chat = new Chat(notebook);
-    chats.set(notebook.id, chat);
+    chat = new Chat(about);
+    chats.set(about.key, chat);
   }
   // Opening a notebook again makes a new object for it.
-  chat.notebook = notebook;
+  chat.about = about;
   return chat;
 }
+
+export const chatOf = (notebook: Notebook): Chat =>
+  chatWith({
+    key: `nb/${notebook.id}/chat`,
+    at: chatAbout(notebook.id),
+    remote: notebook.remote,
+    sync: () => Promise.all([notebook.unsent ? notebook.sync() : null, sendPlans()]),
+  });
+
+/** The conversation about somebody's plans. */
+export const planChat = (book: PlanBook): Chat => chatWith({ key: `${book.key}chat`, at: chatAbout(null), remote: book.remote, sync: sendPlans });
 
 onSession((event) => {
   if (event !== 'out') return;

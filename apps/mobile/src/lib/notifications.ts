@@ -1,10 +1,10 @@
-import type { Id } from '@frog/core';
+import type { Day, Id } from '@frog/core';
 import Constants from 'expo-constants';
 import * as Notifications from 'expo-notifications';
 import { Platform } from 'react-native';
 import { api } from '@/data/api';
 import { onSession, remote, useSession } from '@/data/session';
-import { openPage, showNews } from './open';
+import { openPage, openPlan, showNews } from './open';
 
 /** Tells the server where to send news when the app is closed. Quietly does nothing where that is not set up. */
 async function register(): Promise<void> {
@@ -29,13 +29,17 @@ export async function allowNotifications(): Promise<boolean> {
 
 export function startNotifications(): void {
   showNews();
-  // The live connection already shows the news while the app is open.
+  // The live connection already shows the news while the app is open. Reminders come from this device alone.
   Notifications.setNotificationHandler({
-    handleNotification: async () => ({ shouldShowBanner: false, shouldShowList: true, shouldPlaySound: false, shouldSetBadge: false }),
+    handleNotification: async ({ request }) => {
+      const plan = Boolean(request.content.data?.plan);
+      return { shouldShowBanner: plan, shouldShowList: true, shouldPlaySound: plan, shouldSetBadge: false };
+    },
   });
   const open = (response: Notifications.NotificationResponse | null) => {
-    const data = response?.notification.request.content.data as { notebookId?: Id; pageId?: Id | null } | undefined;
+    const data = response?.notification.request.content.data as { notebookId?: Id; pageId?: Id | null; plan?: Day } | undefined;
     if (data?.notebookId) openPage(data.notebookId, data.pageId);
+    else if (data?.plan) openPlan(data.plan);
   };
   Notifications.addNotificationResponseReceivedListener(open);
   onSession((event) => {
