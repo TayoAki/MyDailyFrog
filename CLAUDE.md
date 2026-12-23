@@ -1,7 +1,8 @@
 # My Daily Frog
 
-Notebook app (Expo / React Native, iOS + Android + browser) with its own server (Node, Hono, SQLite). The product is
-called "My Daily Frog", its frog and assistant is called "Pip". README.md covers running, deploying and store builds.
+Notebook and planner app (Expo / React Native, iOS + Android + browser) with its own server (Node, Hono, SQLite). The
+product is called "My Daily Frog", its frog and assistant is called "Pip". README.md covers running, deploying and store
+builds.
 
 ## Commands
 
@@ -43,12 +44,26 @@ Pictures are files with an id of their own. `data/files.ts` keeps those that wer
 Phones also fetch recent notebooks before somebody opens them (`fetchAhead` in `data/library.ts`). After signing out,
 nothing of that may be stored anymore.
 
+**The planner** is one list of `PlanItem` for each person. It is stored and sent like a notebook (`data/planBook.ts`, and
+`planner.ts` on the server), with a `rev` and an event (`plan`) of its own. Nobody stores what falls on a day:
+`planBetween` in `core/src/plan.ts` works that out, with everything that repeats. A tick is kept for each day, with its
+own time, so ticking on one device and moving on another do not undo each other.
+
+- A day is `"2026-12-24"` and a time is minutes after midnight. Neither has a time zone. Take days from `dayOf` and
+  `addDays`, never from `toISOString` of a `Date`, which is a different day in the evening or the morning.
+- Every change goes through `changePlan` (`data/planner.ts`). It keeps to one frog for each day and returns the undo.
+- What the planner shows is in its address only, such as `/plan?view=week&day=2026-12-24`. Without a day it is today,
+  also after midnight.
+- `planWords.ts` reads "Essay draft Friday 3pm". It takes nothing it is not sure about: what is left is the title.
+- The page of a day is in the notebook "My days", which the server names once for each person. `planPaper.ts` writes the
+  plan on it and only ever touches what it wrote itself.
+
 **Two places for notebooks.** `cloud` is the server somebody signs in to, `own` is a server they connected with an
 access token. Code that talks to a server gets a `Remote` for the place of the notebook. Never assume `cloud`.
 
-**Pip** (`apps/server/src/pip.ts`, `prompts.ts`) answers in text and can call one tool, `propose_page`. The result is a
-`Draft`; `core/src/draft.ts` lays it out. The app shows it as a card, and nothing lands on a page until somebody adds
-it. Scheduled tasks are the exception: they write a new page.
+**Pip** (`apps/server/src/pip.ts`, `prompts.ts`) answers in text and can call two tools. `propose_page` makes a
+`Draft`, which `core/src/draft.ts` lays out, and `propose_plan` makes a `PlanDraft` for the planner. The app shows both
+as a card, and nothing is added until somebody says so. Scheduled tasks are the exception: they write a new page.
 
 ## Things to know before changing something
 
@@ -56,6 +71,12 @@ it. Scheduled tasks are the exception: they write a new page.
 - Native modules have to run in Expo Go. Check that before adding one.
 - On phones, `lib/kv.ts` is the only thing that opens the database. `expo-sqlite/kv-store` opens a second connection for
   every write, and one of two writes at the same time fails with "database is locked".
+- When the app goes to the background or a tab is closed, `leave` (`notebook.ts`, `planBook.ts`) stores and sends at
+  once. Timers cannot be trusted there: Android stops them. A browser also drops what is still on its way into
+  IndexedDB, so `lib/kv.web.ts` keeps it in localStorage until the next time. It can only keep what `save` was already
+  given, so do not wait for anything before calling it.
+- Phones set reminders themselves (`lib/reminders.ts`), the next 60 at most, because an iPhone keeps no more than 64. The
+  server does not send any. A browser reminds while a tab is open.
 - Expo decides the versions of React, React Native and everything native, `react-native-web` included. Upgrade with
   `npx expo install --fix` in `apps/mobile`, not one by one.
 - Reanimated only follows shared values that a worklet captures by name. Write `const { tx } = camera` first, not

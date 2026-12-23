@@ -267,7 +267,7 @@ function PlanDialog({ entry, start, onDone }: { entry: PlanEntry | null; start: 
         <View style={row}>
           <Select
             name="Length"
-            value={length ? `For ${lengthLabel(length)}` : 'No set end'}
+            value={length ? `${compact ? '' : 'For '}${lengthLabel(length)}` : 'No set end'}
             style={half}
             onOpen={(anchor) =>
               openMenu(anchor, [

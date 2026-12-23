@@ -1,18 +1,23 @@
 # My Daily Frog
 
-A notebook app for phones, tablets and the browser. Draw and write on real pages, record a lecture and have it written
-down, and ask Pip, the frog, to explain something, draw a diagram, or look things up on the web. Everything Pip makes
-can go straight onto the page.
+A notebook and planner for phones, tablets and the browser. Draw and write on real pages, record a lecture and have it
+written down, and ask Pip, the frog, to explain something, draw a diagram, or look things up on the web. Everything Pip
+makes can go straight onto the page.
+
+The planner starts each day with its frog: the hardest task, done first. Type "Essay draft Friday 3pm" and it lands on
+the right day, see a week or a month at once, get reminders, and let Pip turn "My exam is on the 30th" into a plan. Every
+day can have a page of its own in a notebook.
 
 ![The shelf](docs/shelf.png)
 ![A page with Ask Pip](docs/editor.png)
+![A day in the planner](docs/planner.png)
 
 It comes in two parts:
 
 - **The app** (`apps/mobile`): React Native with Expo. One code base for iOS, Android and the browser. Phones and tablets
-  keep recent notebooks, so you can read and write without a connection.
-- **The server** (`apps/server`): Node with SQLite. Keeps accounts and notebooks, keeps everybody in step while they
-  write together, talks to the AI services, and serves the browser version of the app.
+  keep the planner and recent notebooks, so you can read, write and plan without a connection.
+- **The server** (`apps/server`): Node with SQLite. Keeps accounts, notebooks and planners, keeps everybody in step while
+  they write together, talks to the AI services, and serves the browser version of the app.
 
 ## Run it on your computer
 
@@ -24,8 +29,8 @@ npm run demo
 npm run dev
 ```
 
-`npm run demo` is optional. It fills a shelf with ten example notebooks for `jules@example.com`, and starts that account
-over each time you run it.
+`npm run demo` is optional. It fills a shelf with ten example notebooks and a week in the planner for
+`jules@example.com`, and starts that account over each time you run it.
 
 `npm run dev` starts the server and Expo. Press `w` for the browser, or scan the QR code with
 [Expo Go](https://expo.dev/go) on a phone or tablet in the same network. Then sign in with any email address. As long as
@@ -48,6 +53,11 @@ ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.co
 ```
 
 Everybody gets 60 questions and 180 recorded minutes per day. You can change that in `.env`.
+
+### Reminders
+
+Phones and tablets remind you themselves, also without a connection and while the app is closed. They know what is in the
+planner from the last time the app was open. A browser can only remind you while the app is open in a tab.
 
 ## Put it online
 
@@ -120,12 +130,13 @@ first time, get the browser with `npx playwright install chromium`.
 
 | Folder | What is in it |
 | --- | --- |
-| `packages/core` | What the app and the server share: pages and their elements, the 52 paper templates, covers, line breaking, and the drawing of a page as simple shapes |
+| `packages/core` | What the app and the server share: pages and their elements, the 52 paper templates, covers, line breaking, the drawing of a page as simple shapes, and what falls on which day in the planner |
 | `apps/mobile/src/app` | Screens and their addresses |
-| `apps/mobile/src/data` | Notebooks on the device, sync, and the connection to the server |
+| `apps/mobile/src/data` | Notebooks and the planner on the device, sync, and the connection to the server |
 | `apps/mobile/src/editor` | The page: ink, tools, selection, zoom |
-| `apps/mobile/src/panels` | Ask Pip and voice notes |
-| `apps/server/src` | Accounts, notebooks, live updates, Pip, transcription, schedules, export |
+| `apps/mobile/src/planner` | The planner: day, week and month |
+| `apps/mobile/src/panels` | Ask Pip, Plan with Pip, and voice notes |
+| `apps/server/src` | Accounts, notebooks, planners, live updates, Pip, transcription, schedules, export |
 | `e2e` | Browser tests, and the stand-in for the AI services |
 
 `CLAUDE.md` explains how the parts work together and what to watch out for when changing them.

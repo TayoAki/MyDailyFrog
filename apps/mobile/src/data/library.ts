@@ -9,7 +9,7 @@ import { loadPlaces } from '@/editor/places';
 import { fetchFiles, openFiles } from './files';
 import { Live } from './live';
 import { forgetNotebook, Notebook, stored, unsentNotebooks } from './notebook';
-import { closePlanners, forgetPlanner, openPlanner, pokePlanner, storePlanners, syncPlanner } from './planner';
+import { closePlanners, forgetPlanner, openPlanner, pokePlanner, leavePlanners, syncPlanner } from './planner';
 import { onSession, remote, setOwn, useSession, type OwnServer, type Place } from './session';
 
 export interface ShelfItem extends NotebookSummary {
@@ -252,17 +252,16 @@ export async function startLibrary(): Promise<void> {
     return Promise.all(closing);
   });
   let active = true;
-  const keep = () => {
-    for (const { notebook } of open.values()) void notebook.writeDisk();
-    storePlanners();
+  const leave = (last: boolean) => {
+    for (const { notebook } of open.values()) notebook.leave(last);
+    leavePlanners(last);
   };
   AppState.addEventListener('change', (state) => {
     if (state === 'active' && !active) wake();
-    if (state === 'background') keep();
+    if (state === 'background') leave(false);
     active = state === 'active';
   });
-  // Not every browser says that a tab goes to the background when it is closed.
-  if (Platform.OS === 'web') window.addEventListener('pagehide', keep);
+  if (Platform.OS === 'web') window.addEventListener('pagehide', () => leave(true));
   let connected = true;
   NetInfo.addEventListener((state) => {
     const now = state.isConnected !== false;

@@ -48,15 +48,15 @@ function write(db: IDBDatabase, changes: Change[]): Promise<void> {
   });
 }
 
-// Leaving. A browser cancels what is still on its way into the database when somebody closes the tab. That is kept in
-// localStorage, which is written at once, and goes into the database the next time.
+// A browser drops what is still on its way into the database when somebody closes the tab. That is kept in localStorage,
+// which is written at once, and goes into the database the next time.
 
 const REST = 'frog.rest';
 const underway = new Map<string, Change>();
 let leaving = false;
 
 function keepRest(): void {
-  // Pictures and speech are too much for it. They are stored when they are made, and not at the last moment.
+  // Pictures and speech are too much for it. They were stored when they were made.
   const rest = [...underway].filter(([, change]) => !(change[1] instanceof Uint8Array));
   if (!rest.length) return;
   try {
@@ -67,18 +67,22 @@ function keepRest(): void {
   }
 }
 
+/** Always before anything newer is stored. */
 async function bringRest(db: IDBDatabase): Promise<void> {
   try {
     const rest = localStorage.getItem(REST);
     if (!rest) return;
-    await write(db, JSON.parse(rest) as Change[]);
+    try {
+      await write(db, JSON.parse(rest) as Change[]);
+    } catch (error) {
+      console.warn('Could not store what was left from the last time:', error);
+    }
     // Another tab may have left something in the meantime.
     if (localStorage.getItem(REST) === rest) localStorage.removeItem(REST);
-  } catch (error) {
-    console.warn('Could not store what was left from the last time:', error);
+  } catch {
+    // There is no localStorage, so nothing is in it.
   }
 }
-const bring = (): void => void open().then((db) => db && bringRest(db));
 
 window.addEventListener('pagehide', () => {
   leaving = true;
@@ -87,11 +91,7 @@ window.addEventListener('pagehide', () => {
 window.addEventListener('pageshow', (e) => {
   leaving = false;
   // The browser had kept the page, and somebody came back to it.
-  if (e.persisted) bring();
-});
-// Another tab was closed.
-window.addEventListener('storage', (e) => {
-  if (e.key === REST && e.newValue) bring();
+  if (e.persisted) void open().then((db) => db && bringRest(db));
 });
 
 async function change(changes: Change[]): Promise<void> {
@@ -118,6 +118,8 @@ export async function drop(keys: string[]): Promise<void> {
 export async function keys(prefix: string): Promise<string[]> {
   const db = await open();
   if (!db) return [...memory.keys()].filter((k) => k.startsWith(prefix));
+  // What another tab left counts, too. After signing out, nothing of it may stay.
+  await bringRest(db);
   const range = IDBKeyRange.bound(prefix, `${prefix}\uffff`);
   return (await settle(db.transaction('kv').objectStore('kv').getAllKeys(range))) as string[];
 }

@@ -198,7 +198,7 @@ export class Notebook {
     this.diskTimer ??= setTimeout(() => void this.writeDisk(), 300);
   }
 
-  /** Stores what has changed. Also call this when the app is about to be closed. */
+  /** Stores what has changed. */
   writeDisk(): Promise<void> {
     if (this.diskTimer) clearTimeout(this.diskTimer);
     this.diskTimer = null;
@@ -499,6 +499,19 @@ export class Notebook {
       sent.set(key, mark.at);
     }
     return { ops, sent };
+  }
+
+  /**
+   * Stores and sends everything at once, because the app goes to the background. With `last`, the tab is being closed:
+   * nobody will hear the answer, so all of it still counts as not sent, and is sent again the next time.
+   */
+  leave(last: boolean): void {
+    void this.writeDisk();
+    if (!this.unsent) return;
+    if (!last) void this.sync();
+    else if (this.create) void api.create(this.remote, this.create, true).catch(() => {});
+    // Pictures go before anything that shows them, and they are too big for this moment.
+    else if (!this.files.length) void api.sync(this.remote, this.id, this.nextOps().ops, this.rev, true).catch(() => {});
   }
 
   private clear(sent: Map<string, number>): void {

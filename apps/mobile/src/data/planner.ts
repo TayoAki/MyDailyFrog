@@ -66,7 +66,7 @@ export async function openPlanner(place: Place): Promise<void> {
 
 export const syncPlanner = (place: Place): Promise<void> => books.get(place)?.sync() ?? Promise.resolve();
 export const pokePlanner = (place: Place, rev: number): void => books.get(place)?.poke(rev);
-export const storePlanners = (): void => books.forEach((book) => void book.writeDisk());
+export const leavePlanners = (last: boolean): void => books.forEach((book) => book.leave(last));
 
 export async function closePlanners(): Promise<void> {
   const closing = [...books.values()].map((book) => book.close());

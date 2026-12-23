@@ -128,6 +128,44 @@ describe('a planner on two devices', () => {
   });
 });
 
+describe('when the app goes away', () => {
+  /** Waits for the network, but for no timer. */
+  const answered = async (done: () => boolean | Promise<boolean>) => {
+    for (let i = 0; !(await done()); i++) {
+      if (i > 500) assert.fail('nothing was sent');
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+
+  it('sends the last change at once, because a phone stops all timers in the background', async (t) => {
+    const phone = await device();
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    phone.put([thing('Lock the door')]);
+    phone.leave(false);
+    await answered(() => !phone.unsent);
+    t.mock.timers.reset();
+    assert.deepEqual(titles(await device()), ['Lock the door']);
+  });
+
+  it('sends the last change from a tab that is closed, and again the next time, because nobody heard the answer', async () => {
+    const laptop = await device();
+    const phone = await device();
+    laptop.put([thing('Lock the door')]);
+    laptop.leave(true);
+    await laptop.close();
+    await answered(async () => {
+      await phone.sync();
+      return phone.items.size > 0;
+    });
+    assert.deepEqual(titles(phone), ['Lock the door']);
+
+    const again = await start(laptop.key);
+    assert.equal(again.unsent, true);
+    await again.sync();
+    assert.deepEqual([titles(again), again.saving], [['Lock the door'], 'saved']);
+  });
+});
+
 describe('without a connection', () => {
   it('keeps planning, survives a restart and catches up later', async () => {
     const phone = await device('plan/phone/');

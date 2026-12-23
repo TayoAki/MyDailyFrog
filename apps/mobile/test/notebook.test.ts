@@ -62,6 +62,27 @@ describe('a notebook on two devices', () => {
     assert.deepEqual(texts(a, p.id), []);
   });
 
+  it('sends the last line from a tab that is closed, and again the next time', async () => {
+    const { id, page: p } = await fresh();
+    kv.use('laptop');
+    const a = await device(id);
+    a.edit({ elements: [words(p.id, 'one more thing')] });
+    a.leave(true);
+    await a.close();
+    kv.use('phone');
+    const b = await device(id);
+    for (let i = 0; i < 100 && !texts(b, p.id).length; i++) await b.sync();
+    assert.deepEqual(texts(b, p.id), ['one more thing']);
+
+    kv.use('laptop');
+    const again = new Notebook(id, remote());
+    opened.push(again);
+    await again.open();
+    assert.deepEqual(texts(again, p.id), ['one more thing']);
+    await again.sync();
+    assert.equal(again.unsent, false);
+  });
+
   it('does not redraw elements that only came back from the server', async () => {
     const { id, page: p } = await fresh();
     const a = await device(id);

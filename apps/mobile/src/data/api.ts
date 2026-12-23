@@ -54,6 +54,8 @@ interface Options {
   timeout?: number;
   signal?: AbortSignal;
   stream?: boolean;
+  /** The tab is being closed. A browser still sends this, up to 64 KB, but nobody hears the answer. */
+  last?: boolean;
 }
 
 let onSignedOut: ((remote: Remote) => void) | null = null;
@@ -85,6 +87,7 @@ async function call<T>(remote: Remote, path: string, o: Options, read: (res: Res
       },
       body: o.json !== undefined ? JSON.stringify(o.json) : o.body,
       signal: abort.signal,
+      keepalive: o.last,
     });
     if (res.ok) {
       // A streamed answer may take minutes, so only its start is timed.
@@ -123,9 +126,9 @@ export const api = {
   signOut: (r: Remote) => json(r, '/auth/signout', { method: 'POST' }),
 
   shelf: async (r: Remote) => (await json<{ notebooks: NotebookSummary[] }>(r, '/notebooks')).notebooks,
-  create: async (r: Remote, input: NewNotebook) => (await json<{ notebook: NotebookSummary }>(r, '/notebooks', { json: input })).notebook,
+  create: async (r: Remote, input: NewNotebook, last = false) => (await json<{ notebook: NotebookSummary }>(r, '/notebooks', { json: input, last })).notebook,
   search: async (r: Remote, q: string, signal?: AbortSignal) => (await json<{ results: SearchHit[] }>(r, `/search?q=${encodeURIComponent(q)}`, { signal })).results,
-  sync: (r: Remote, id: Id, ops: Op[], since: number) => json<Changes>(r, `${nb(id)}/sync`, { json: { ops, since }, timeout: 60_000 }),
+  sync: (r: Remote, id: Id, ops: Op[], since: number, last = false) => json<Changes>(r, `${nb(id)}/sync`, { json: { ops, since }, timeout: 60_000, last }),
   changes: (r: Remote, id: Id, since: number) => json<Changes>(r, `${nb(id)}/changes?since=${since}`, { timeout: 60_000 }),
   duplicate: async (r: Remote, id: Id) => (await json<{ notebook: NotebookSummary }>(r, `${nb(id)}/duplicate`, { method: 'POST' })).notebook,
   favorite: (r: Remote, id: Id, on: boolean) => json(r, `${nb(id)}/favorite`, { method: 'PUT', json: { on } }),
@@ -147,7 +150,7 @@ export const api = {
   attach: (r: Remote, at: string, file: Id, body: BodyInit, type: string) => json(r, `${at}/files/${file}`, { method: 'PUT', body, type, timeout: 120_000 }),
 
   planChanges: (r: Remote, since: number) => json<PlanChanges>(r, `/plan/changes?since=${since}`, { timeout: 60_000 }),
-  syncPlan: (r: Remote, ops: PlanOp[], since: number) => json<PlanChanges>(r, '/plan/sync', { json: { ops, since }, timeout: 60_000 }),
+  syncPlan: (r: Remote, ops: PlanOp[], since: number, last = false) => json<PlanChanges>(r, '/plan/sync', { json: { ops, since }, timeout: 60_000, last }),
 
   voiceNotes: async (r: Remote, id: Id) => (await json<{ notes: VoiceNote[] }>(r, `${nb(id)}/voice`)).notes,
   startVoice: (r: Remote, id: Id, note: { id: Id; pageId: Id; language: string }) => json<{ note: VoiceNote }>(r, `${nb(id)}/voice`, { json: note }),

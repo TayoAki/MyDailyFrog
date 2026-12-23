@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { APP, notebook, PHONE, scenario, until } from './helpers.mjs';
+import { APP, call, notebook, PHONE, scenario, until } from './helpers.mjs';
 
 /** In New York, where everybody in these tests lives, it is ten in the morning. */
 const WEDNESDAY = { now: '2026-03-04T10:00:00-05:00' };
@@ -267,6 +267,12 @@ scenario('what was planned in the last moment is there the next time', async (jo
     await box(ben, title).waitFor();
   }
   await planned(ben, (_, items) => items.length === 2);
+
+  // A phone hears of it, too, although nobody opens this tab again.
+  const token = await ben.token();
+  await add(ben, 'Water the plants');
+  await ben.page.close();
+  await until(async () => (await call(token, 'GET', '/plan/changes?since=0')).items.length === 3, 'the last change to arrive');
 });
 
 scenario('the planner works on a phone', async (join) => {

@@ -128,7 +128,7 @@ export class PlanBook {
     if (!this.closed) this.diskTimer ??= setTimeout(() => void this.writeDisk(), 200);
   }
 
-  /** Stores what has changed. Also call this when the app is about to be closed. */
+  /** Stores what has changed. */
   writeDisk(): Promise<void> {
     if (!this.diskTimer) return this.diskWork;
     clearTimeout(this.diskTimer);
@@ -179,13 +179,8 @@ export class PlanBook {
     try {
       let more = true;
       while (more && !this.closed) {
-        // What was deleted makes room for what is new.
-        const sent = new Map([...this.dirty].sort(([a], [b]) => Number(this.items.has(a)) - Number(this.items.has(b))).slice(0, this.batch));
+        const { ops, sent } = this.nextOps();
         more = this.dirty.size > sent.size;
-        const ops = [...sent].map(([id, at]): PlanOp => {
-          const item = this.items.get(id);
-          return item ? { op: 'item', item } : { op: 'item.delete', id, at };
-        });
         let changes: PlanChanges;
         try {
           changes = ops.length ? await api.syncPlan(this.remote, ops, this.rev) : await api.planChanges(this.remote, this.rev);
@@ -212,6 +207,27 @@ export class PlanBook {
     } catch (error) {
       this.fail(error);
     }
+  }
+
+  private nextOps(): { ops: PlanOp[]; sent: Map<Id, number> } {
+    // What was deleted makes room for what is new.
+    const sent = new Map([...this.dirty].sort(([a], [b]) => Number(this.items.has(a)) - Number(this.items.has(b))).slice(0, this.batch));
+    const ops = [...sent].map(([id, at]): PlanOp => {
+      const item = this.items.get(id);
+      return item ? { op: 'item', item } : { op: 'item.delete', id, at };
+    });
+    return { ops, sent };
+  }
+
+  /**
+   * Stores and sends everything at once, because the app goes to the background. With `last`, the tab is being closed:
+   * nobody will hear the answer, so all of it still counts as not sent, and is sent again the next time.
+   */
+  leave(last: boolean): void {
+    void this.writeDisk();
+    if (!this.unsent) return;
+    if (last) void api.syncPlan(this.remote, this.nextOps().ops, this.rev, true).catch(() => {});
+    else void this.sync();
   }
 
   private clear(sent: Map<Id, number>): void {
