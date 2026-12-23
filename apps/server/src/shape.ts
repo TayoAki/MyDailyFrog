@@ -1,9 +1,13 @@
 import fs from 'node:fs/promises';
-import { Blob, Direction, Face, Font, Buffer as Run, shape } from 'harfbuzzjs';
+import type { Blob, Font } from 'harfbuzzjs';
 import { fontFiles, type FontFile } from './fonts';
 import type { FontAt } from './installed';
 
 type Outline = ReturnType<Font['glyphToJson']>;
+
+/** Comes with the first export, so a server where nobody exports does without it. */
+let library: Promise<typeof import('harfbuzzjs')> | undefined;
+const harfbuzz = () => (library ??= import('harfbuzzjs'));
 
 interface Opened {
   font: Font;
@@ -19,6 +23,7 @@ async function open(at: FontFile | FontAt): Promise<Opened> {
   const key = `${file}#${index}`;
   let o = opened.get(key);
   if (!o) {
+    const { Blob, Face, Font } = await harfbuzz();
     const data = files.get(file) ?? new Blob(await fs.readFile(file));
     files.set(file, data);
     o = { font: new Font(new Face(data, index)), known: new Map() };
@@ -33,8 +38,9 @@ async function open(at: FontFile | FontAt): Promise<Opened> {
  * are. HarfBuzz, which browsers use too, joins, stacks and moves the letters the way their script wants it.
  */
 export async function outline(text: string, at: FontFile | FontAt, back: boolean, spacing = 0): Promise<{ d: string; width: number }> {
+  const { Buffer, Direction, shape } = await harfbuzz();
   const { font, known } = await open(at);
-  const run = new Run();
+  const run = new Buffer();
   run.addText(text);
   run.guessSegmentProperties();
   run.setDirection(back ? Direction.RTL : Direction.LTR);
