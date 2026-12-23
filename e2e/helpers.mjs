@@ -56,8 +56,8 @@ export async function call(token, method, at, json, base = APP) {
   return body;
 }
 
-/** Someone with a browser of their own. */
-export async function open(name, { width = 1440, height = 960, touch = false, args, ...context } = {}) {
+/** Someone with a browser of their own. The clock in it starts at `now`, and `email` is for a second device of the same person. */
+export async function open(name, { width = 1440, height = 960, touch = false, args, now, email = `${name}-${randomUUID().slice(0, 8)}@example.com`, ...context } = {}) {
   const own = await (await browser(args)).newContext({
     viewport: { width, height },
     hasTouch: touch,
@@ -68,6 +68,7 @@ export async function open(name, { width = 1440, height = 960, touch = false, ar
     extraHTTPHeaders: { 'X-Forwarded-For': address() },
     ...context,
   });
+  if (now) await own.clock.install({ time: new Date(now) });
   const page = await own.newPage();
   page.setDefaultTimeout(10_000);
   const problems = [];
@@ -76,7 +77,6 @@ export async function open(name, { width = 1440, height = 960, touch = false, ar
   const cdp = await own.newCDPSession(page);
 
   const token = () => page.evaluate(() => localStorage.getItem('frog.token'));
-  const email = `${name}-${randomUUID().slice(0, 8)}@example.com`;
   return {
     email,
     page,

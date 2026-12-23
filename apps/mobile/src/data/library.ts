@@ -252,14 +252,17 @@ export async function startLibrary(): Promise<void> {
     return Promise.all(closing);
   });
   let active = true;
+  const keep = () => {
+    for (const { notebook } of open.values()) void notebook.writeDisk();
+    storePlanners();
+  };
   AppState.addEventListener('change', (state) => {
     if (state === 'active' && !active) wake();
-    if (state === 'background') {
-      for (const { notebook } of open.values()) void notebook.writeDisk();
-      storePlanners();
-    }
+    if (state === 'background') keep();
     active = state === 'active';
   });
+  // Not every browser says that a tab goes to the background when it is closed.
+  if (Platform.OS === 'web') window.addEventListener('pagehide', keep);
   let connected = true;
   NetInfo.addEventListener((state) => {
     const now = state.isConnected !== false;

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { scenario } from './helpers.mjs';
+import { APP, scenario } from './helpers.mjs';
 
 /** Runs in the browser. Finds words that are cut off or outside of the window, in whatever lies on top. */
 function misfits() {
@@ -10,8 +10,9 @@ function misfits() {
     if (!e.getBoundingClientRect().width || e.closest('svg')) return [];
     const style = getComputedStyle(e);
     if (e.matches('input')) {
+      if (e.value) return [];
       pen.font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
-      const room = e.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      const room = e.getBoundingClientRect().width - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
       return pen.measureText(e.placeholder).width > room + 1 ? [e.placeholder] : [];
     }
     if (![...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim())) return [];
@@ -34,10 +35,10 @@ for (const [name, size] of SIZES)
   scenario(`everything fits on ${name}`, async (join) => {
     const ivy = await join('ivy', size);
     const { page, button, item } = ivy;
-    const fits = async (what) => {
+    const fits = async (what, except = []) => {
       await page.waitForTimeout(350); // Until it has come up.
       // How long an address is, nobody can know.
-      const found = (await page.evaluate(misfits)).filter((words) => !words.includes('@'));
+      const found = (await page.evaluate(misfits)).filter((words) => !['@', ...except].some((part) => words.includes(part)));
       assert.deepEqual(found, [], `these words of ${what} fit`);
     };
     const back = async (times) => {
@@ -85,4 +86,44 @@ for (const [name, size] of SIZES)
     await button('Schedule').click();
     await button(/^Repeat/).click();
     await fits('a scheduled task');
+
+    // The planner, with long words in every place.
+    await page.goto(`${APP}/plan`);
+    const field = page.getByRole('textbox', { name: 'Add something to your planner' });
+    await field.waitFor();
+    await fits('an empty day');
+    const long = ['Parent-teacher conference', 'Understanding thermodynamics', 'Neighborhood volunteers', 'Photosynthesis extracurriculars'];
+    await page.getByRole('textbox', { name: 'Name the frog of the day' }).fill(long[3]);
+    await page.keyboard.press('Enter');
+    for (const words of [`${long[0]} every weekday 11:45pm for 10 min`, long[1], `${long[2]} someday`]) {
+      await field.fill(words);
+      await fits('what was understood');
+      await field.press('Enter');
+    }
+    await fits('a full day');
+    await button('Next day').click();
+    await fits('the next day');
+    await page.getByRole('radio', { name: 'Week' }).click();
+    await fits('a week');
+    await page.getByRole('radio', { name: 'Month' }).click();
+    // In a month there is only room for how something begins.
+    await fits('a month', long);
+    await button(/Choose another day$/).click();
+    await fits('the calendar');
+    await back(1);
+    await page.getByRole('radio', { name: 'Day' }).click();
+    await button(/^Edit Parent-teacher/).click();
+    await fits('something that repeats');
+    await button(/^Time: /).click();
+    await fits('choosing a time');
+    await back(1);
+    await button('Delete').click();
+    await fits('what to delete');
+    await back(2);
+    await button('Plan with Pip').click();
+    await fits('Plan with Pip');
+    await page.getByRole('textbox', { name: 'What do you want to plan?' }).fill('My exam is in a week');
+    await button('Ask').click();
+    await button('Add to planner').waitFor();
+    await fits('a plan by Pip');
   });

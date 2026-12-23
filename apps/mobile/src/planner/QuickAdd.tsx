@@ -2,7 +2,6 @@ import { colors, dayLabel, planRepeatLabel, readPlan, saidMore, spanLabel, type 
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { View, type TextInputInstance } from 'react-native';
 import { addToPlan } from '@/data/planner';
-import { useLayout } from '@/lib/layout';
 import { allowReminders } from '@/lib/reminders';
 import { IconButton } from '@/ui/Button';
 import { Input } from '@/ui/Field';
@@ -20,8 +19,7 @@ function understood(words: PlanWords, day: Day | null, today: Day): string {
 }
 
 /** One line to plan something with. It understands days and times, and shows how before anything is added. */
-export function QuickAdd({ day, now, onAdded, onTyping, ref }: { day: Day | null; now: Now; onAdded: (item: PlanItem) => void; onTyping?: (typing: boolean) => void; ref?: Ref<{ focus: () => void }> }) {
-  const { compact } = useLayout();
+export function QuickAdd({ day, now, short, onAdded, onTyping, ref }: { day: Day | null; now: Now; /** There is only room for a short hint. */ short: boolean; onAdded: (item: PlanItem) => void; onTyping?: (typing: boolean) => void; ref?: Ref<{ focus: () => void }> }) {
   const field = useRef<TextInputInstance>(null);
   const [text, setText] = useState('');
   /** Somebody wants the words as they are. */
@@ -45,7 +43,7 @@ export function QuickAdd({ day, now, onAdded, onTyping, ref }: { day: Day | null
         ref={field}
         name="Add something to your planner"
         icon="plus"
-        placeholder={compact ? 'Add “Essay Friday 3pm”' : 'Add something, like “Essay draft Friday 3pm”'}
+        placeholder={short ? 'Add “Essay Friday 3pm”' : 'Add something, like “Essay draft Friday 3pm”'}
         value={text}
         onChangeText={(value) => {
           setText(value);

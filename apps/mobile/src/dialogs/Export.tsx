@@ -119,7 +119,7 @@ function Export({ summary, pageId, from, close }: { summary: NotebookSummary; pa
         value={label}
         onOpen={(anchor) => {
           if (format === 'png') openMenu(anchor, names.map((n, i) => ({ label: `${i + 1}. ${n.name}`, checked: n.id === current?.id, run: () => setSingle(n.id) })), { width: compact ? 300 : 420 });
-          else openPopover(anchor, () => <PagePicker names={names} picked={picked} onChange={setPicked} />, { width: compact ? 300 : 420 });
+          else openPopover(anchor, () => <PagePicker names={names} picked={picked} onChange={setPicked} />, { name: 'Pages', width: compact ? 300 : 420 });
         }}
       />
       <View style={{ height: 24 }} />

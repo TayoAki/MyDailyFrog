@@ -39,7 +39,7 @@ class Reader {
 
   /** Takes out the first place where `pattern` stands as words of its own. */
   take(pattern: string, fits: (found: string[], before: string, after: string) => boolean = () => true): string[] | null {
-    const search = new RegExp(`(^|[\\s,;(${CUT}])(?:${pattern})(?=$|[\\s,;.!?)${CUT}])`, 'gi');
+    const search = new RegExp(`(^|[\\s,;(${CUT}])(?:${pattern})(?=$|[\\s,;!?)${CUT}]|\\.(?!\\d))`, 'gi');
     for (let found = search.exec(this.rest); found; found = search.exec(this.rest)) {
       const from = found.index + found[1]!.length;
       const to = found.index + found[0].length;
@@ -284,12 +284,12 @@ export function readPlan(text: string, now: PlanNow): PlanWords {
           read.rest = before;
         }
       } else {
-        // "At 5" is a time, "at 5 Main Street" is a place, and "tomorrow 5" is a time again.
+        // "At 5" and "at 5.30" are times, "at 5 Main Street" is a place, and "tomorrow 5" is a time again.
         const over = (after: string) => new RegExp(`^\\s*(?:$|[,.!?;)${CUT}]|(?:for|with|in|on)\\s|and\\s+[^\\d\\s])`, 'i').test(after);
-        if (!take(`${lead}(\\d{1,2})()()`, over) && read.take('(?:at\\s+)?noon')) times.push({ from: 720 });
-        const bare = new RegExp(`${CUT}\\s*(\\d{1,2})\\s*$`).exec(read.rest);
+        if (!take(`${lead}(\\d{1,2})(?:\\.(\\d{2}))?()`, over) && read.take('(?:at\\s+)?noon')) times.push({ from: 720 });
+        const bare = new RegExp(`${CUT}\\s*(\\d{1,2})(?:\\.(\\d{2}))?\\s*$`).exec(read.rest);
         if (!times.length && bare && words.date) {
-          const at = minuteOf(bare[1]!, '', '', said);
+          const at = minuteOf(bare[1]!, bare[2] ?? '', '', said);
           if (at !== null) {
             times.push({ from: at });
             read.rest = read.rest.slice(0, bare.index + 1);
@@ -322,6 +322,16 @@ export function readPlan(text: string, now: PlanNow): PlanWords {
     if (words.repeat.until && daysBetween(first, words.repeat.until) < 0) words.repeat = { ...words.repeat, until: null };
   }
   return words;
+}
+
+/** What somebody typed into a field for a time. There, even "830" is certain. */
+export function readTime(text: string): number | undefined {
+  const words = text
+    .trim()
+    .replace(/^(\d{1,2})\s?h\s?(\d{2})?$/i, (_, hour: string, minutes = '00') => `${hour}:${minutes}`)
+    .replace(/^(\d{1,2})(\d{2})(?=\s?(?:[ap]\.?m\.?)?$)/i, '$1:$2');
+  const { title, minute } = readPlan(`x at ${words}`, { today: '2000-01-01', minute: 0 });
+  return words && title === 'x' ? minute : undefined;
 }
 
 /** Whether something was understood apart from the title. */

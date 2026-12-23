@@ -31,18 +31,19 @@ function Block({ box, today }: { box: TimeBox; today: Day }) {
           <Tick entry={entry} today={today} size={18} />
         </View>
       ) : null}
-      <Press ref={node} aria-label={entryLabel(entry, today)} onPress={() => editPlan(entry)} onLongPress={() => openEntryMenu(node.current!, entry, today, { align: 'start' })} hover={{ backgroundColor: 'rgba(16, 42, 32, 0.04)' }} style={{ flex: 1, paddingLeft: 8, paddingRight: 6, ...(flat ? { flexDirection: 'row', alignItems: 'center', gap: 8 } : { paddingTop: 5 }) }}>
-        <T bold size={14} line={19} numberOfLines={flat ? 1 : Math.max(1, Math.floor((height - 26) / 19))} color={done ? FADED : colors.ink} selectable={false} style={{ flexShrink: 1, textDecorationLine: done ? 'line-through' : 'none' }}>
-          {item.title}
-        </T>
-        {narrow && flat ? null : (
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-            <T size={13} line={18} color={done ? FADED : colors.muted} numberOfLines={1} selectable={false}>
+      <Press ref={node} aria-label={entryLabel(entry, today)} onPress={() => editPlan(entry)} onLongPress={() => openEntryMenu(node.current!, entry, today, { align: 'start' })} hover={{ backgroundColor: 'rgba(16, 42, 32, 0.04)' }} style={{ flex: 1, paddingLeft: 8, paddingRight: 6, ...(flat ? { justifyContent: 'center' } : { paddingTop: 5 }) }}>
+        {/* Without room next to the title, the time moves to a second line, which nobody sees. */}
+        <View style={flat ? { height: 19, overflow: 'hidden', flexDirection: 'row', flexWrap: 'wrap', columnGap: 8 } : undefined}>
+          <T bold size={14} line={19} numberOfLines={flat ? 1 : Math.max(1, Math.floor((height - 26) / 19))} color={done ? FADED : colors.ink} selectable={false} style={{ maxWidth: '100%', textDecorationLine: done ? 'line-through' : 'none' }}>
+            {item.title}
+          </T>
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+            <T size={13} line={19} color={done ? FADED : colors.muted} numberOfLines={1} selectable={false}>
               {flat ? clockLabel(item.minute!) : spanLabel(item.minute!, item.length)}
             </T>
             {flat || narrow ? null : <Signs entry={entry} size={13} />}
           </View>
-        )}
+        </View>
       </Press>
     </View>
   );

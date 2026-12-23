@@ -24,6 +24,7 @@ export function Side({ onClose, children }: { onClose: () => void; children: Rea
   }, [onClose]);
   return (
     <View
+      role="complementary"
       style={[
         compact
           ? { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 3, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }

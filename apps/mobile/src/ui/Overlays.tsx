@@ -137,6 +137,7 @@ function MenuLayer({ layer, top }: { layer: Layer; top: boolean }) {
       <View
         ref={box}
         tabIndex={-1}
+        {...(layer.name ? ({ role: 'dialog', 'aria-label': layer.name } as const) : null)}
         onLayout={(e) => fit(e.nativeEvent.layout.width, e.nativeEvent.layout.height)}
         style={{
           position: 'absolute',

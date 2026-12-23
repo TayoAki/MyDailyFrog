@@ -34,6 +34,8 @@ const VIEWS: { value: View_; label: string }[] = [
   { value: 'week', label: 'Week' },
   { value: 'month', label: 'Month' },
 ];
+/** The heading is a button. Screen readers only see the outer one of the two, so that has to be the heading. */
+const H1 = { role: 'heading', 'aria-level': 1 } as const;
 const isView = (v: string | undefined): v is View_ => VIEWS.some((o) => o.value === v);
 
 /** Coming back to the planner shows what somebody chose last. */
@@ -93,7 +95,7 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
     router.setParams({ ...(to.view ? { view: to.view } : null), ...('day' in to ? { day: to.day } : null) });
   }, []);
   const go = useCallback((to: Day) => show({ day: to === today ? undefined : to }), [show, today]);
-  /** From a week or a month, the way back leads there. */
+  /** Opens a day on its own. The way back leads to what is shown now. */
   const open = useCallback((to: Day) => router.push({ pathname: '/plan', params: { view: 'day', day: to } }), []);
   const step = (by: 1 | -1) => go(view === 'day' ? addDays(day, by) : view === 'week' ? addDays(day, by * 7) : addMonths(day, by));
 
@@ -107,9 +109,9 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
     (item: PlanItem) => {
       const { date } = item;
       const here = date && (view === 'day' ? fallsOn(item, day) : date >= from && date <= to);
-      if (!here) tellWhere(item, today);
+      if (!here) tellWhere(item, today, open);
     },
-    [view, day, from, to, today],
+    [view, day, from, to, today, open],
   );
 
   // Another day starts at the top.
@@ -156,24 +158,25 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
   const head = (
     <View style={{ paddingTop: tight ? 16 : 26, paddingBottom: tight ? 16 : 22, gap: 14 }}>
       <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
-        <Press
-          ref={jump}
-          aria-label={`${title}${under ? `, ${under}` : ''}. Choose another day`}
-          onPress={() => pickDay(jump.current!, { value: day, today, onPick: (d) => go(d ?? today) })}
-          hover={{ opacity: 0.75 }}
-          style={{ flexShrink: 1 }}>
-          <View style={{ flexDirection: 'row', alignItems: 'center', gap: tight ? 5 : 9 }}>
-            <T heading={1} font="serif" bold size={tight ? Math.min(31, (room - 116) / 5.9) : size === 'wide' ? 48 : 40} line={tight ? 38 : size === 'wide' ? 58 : 48} numberOfLines={1} selectable={false} style={{ flexShrink: 1 }}>
-              {title}
-            </T>
-            <Icon name="down" size={tight ? 20 : 26} color={colors.muted} />
-          </View>
-          {under ? (
-            <T size={tight ? 15 : 18} line={tight ? 21 : 26} color={colors.muted} selectable={false}>
-              {under}
-            </T>
-          ) : null}
-        </Press>
+        <View {...H1} style={{ flexShrink: 1 }}>
+          <Press
+            ref={jump}
+            aria-label={`${title}${under ? `, ${under}` : ''}. Choose another day`}
+            onPress={() => pickDay(jump.current!, { value: day, today, onPick: (d) => go(d ?? today) })}
+            hover={{ opacity: 0.75 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: tight ? 5 : 9 }}>
+              <T font="serif" bold size={tight ? Math.min(31, (room - 116) / 5.9) : size === 'wide' ? 48 : 40} line={tight ? 38 : size === 'wide' ? 58 : 48} numberOfLines={1} selectable={false} style={{ flexShrink: 1 }}>
+                {title}
+              </T>
+              <Icon name="down" size={tight ? 20 : 26} color={colors.muted} />
+            </View>
+            {under ? (
+              <T size={tight ? 15 : 18} line={tight ? 21 : 26} color={colors.muted} selectable={false}>
+                {under}
+              </T>
+            ) : null}
+          </Press>
+        </View>
         <View style={{ flex: 1 }} />
         {oneRow ? back : null}
         {arrows}
@@ -193,7 +196,7 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
     <Spinner label={opened ? 'Opening your planner…' : undefined} />
   ) : view === 'day' ? (
     <View onLayout={(e) => (top.current.body = e.nativeEvent.layout.y)}>
-      <DayView key={day} items={items} day={day} now={now} tight={tight} columns={columns} onAdded={added} quick={quick} strip={strip} onLine={(y) => (top.current.line = y)} onTyping={setTyping} />
+      <DayView key={day} items={items} day={day} now={now} tight={tight} columns={columns} narrow={narrow} onAdded={added} quick={quick} strip={strip} onLine={(y) => (top.current.line = y)} onTyping={setTyping} />
     </View>
   ) : view === 'week' ? (
     <WeekView plans={plans} day={day} today={today} tight={tight} narrow={narrow} onOpen={open} onAdded={added} />

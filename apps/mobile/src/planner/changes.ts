@@ -10,8 +10,8 @@ import { toast, type Box } from '@/ui/overlay';
 const undoable = (text: string, undo: () => void) => toast(text, { action: { label: 'Undo', run: undo } });
 
 /** Says where something new went, for when that is out of sight. */
-export function tellWhere({ title, date }: PlanItem, today: Day): void {
-  if (date) toast(`“${title}” is planned for ${dayLabel(date, today).replace(/^T/, 't')}.`, { action: { label: 'Show', run: () => openPlan(date) } });
+export function tellWhere({ title, date }: PlanItem, today: Day, show: (day: Day) => void = openPlan): void {
+  if (date) toast(`“${title}” is planned for ${dayLabel(date, today).replace(/^T/, 't')}.`, { action: { label: 'Show', run: () => show(date) } });
   else toast(`“${title}” is under Someday.`);
 }
 

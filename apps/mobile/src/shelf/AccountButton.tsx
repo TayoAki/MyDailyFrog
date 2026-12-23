@@ -33,7 +33,7 @@ function openAccountMenu(anchor: ViewInstance, unread: number): void {
         label: 'News from Pip',
         icon: 'bell',
         hint: unread ? `${unread} new` : undefined,
-        run: () => void openPopover(anchor, (close) => <News close={close} />, { align: 'end', width: Math.min(360, Dimensions.get('window').width - 20), onClose: () => void readNotifications() }),
+        run: () => void openPopover(anchor, (close) => <News close={close} />, { name: 'News from Pip', align: 'end', width: Math.min(360, Dimensions.get('window').width - 20), onClose: () => void readNotifications() }),
       },
       { label: 'Scheduled tasks', icon: 'clock', run: openSchedules },
       { label: 'Settings', icon: 'settings', run: openSettings },

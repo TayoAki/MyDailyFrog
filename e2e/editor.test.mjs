@@ -163,6 +163,17 @@ scenario('changes made without a connection are sent later', async (join) => {
   await maya.stored(id, (b) => b.elements.length === 1, 'the line to arrive once there is a connection');
 }, { allow: /ERR_INTERNET_DISCONNECTED|WebSocket/ });
 
+scenario('the last line before a tab is closed is not lost', async (join) => {
+  const kai = await join('kai');
+  await kai.signIn();
+  const { id } = await notebook(await kai.token(), 'In a hurry');
+  await kai.visit(id);
+  await kai.page.keyboard.press('p');
+  await kai.drag([240, 200], [320, 260], [400, 200]);
+  await kai.page.reload();
+  await kai.stored(id, (b) => b.elements.some((e) => e.type === 'stroke'), 'the line');
+});
+
 scenario('two people work on the same page at once', async (join) => {
   const [maya, noor] = await Promise.all([join('maya'), join('noor')]);
   await maya.signIn();

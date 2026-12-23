@@ -33,6 +33,7 @@ import {
   type PlanWords,
   progress,
   readPlan,
+  readTime,
   reminderLabel,
   restoreItem,
   someday,
@@ -335,6 +336,11 @@ describe('quick add', () => {
     ['Dentist at 9', { title: 'Dentist', minute: 540 }],
     ['Dentist at 15:30', { title: 'Dentist', minute: 930 }],
     ['Dentist 3:30 p.m.', { title: 'Dentist', minute: 930 }],
+    ['Meet Sam at 8.30', { title: 'Meet Sam', minute: 510 }],
+    ['Meet Sam tomorrow 8.30', { title: 'Meet Sam', date: '2026-12-24', minute: 510 }],
+    ['Meet at 8.', { title: 'Meet.', minute: 480 }],
+    ['Sell at 2.5', { title: 'Sell at 2.5' }],
+    ['Class 8.30-10.15', { title: 'Class', minute: 510, length: 105 }],
     ['Lunch with Ana at noon', { title: 'Lunch with Ana', minute: 720 }],
     ['Lunch at 1 with Ana', { title: 'Lunch with Ana', minute: 780 }],
     ['Flight 06:45', { title: 'Flight', minute: 405 }],
@@ -376,6 +382,10 @@ describe('quick add', () => {
   ];
   for (const [text, expected] of cases) it(`reads “${text.trim()}”`, () => assert.deepEqual(read(text), expected));
 
+  it('knows every way to write a time in a field for one', () => {
+    const times: [string, number | undefined][] = [['8:30', 510], ['8.30', 510], ['830', 510], ['0830', 510], ['8h30', 510], ['8h', 480], ['8', 480], ['8am', 480], ['8:30 pm', 1230], ['830pm', 1230], ['3', 900], ['15:45', 945], ['1545', 945], ['noon', 720], ['', undefined], ['99', undefined], ['1299', undefined], ['8 apples', undefined], ['later', undefined]];
+    for (const [text, minute] of times) assert.equal(readTime(text), minute, text);
+  });
   it('starts something that repeats on the day somebody is looking at', () => {
     assert.equal(read('Pack lunch every day', { ...now, day: '2026-12-30' } as typeof now).date, '2026-12-30');
   });

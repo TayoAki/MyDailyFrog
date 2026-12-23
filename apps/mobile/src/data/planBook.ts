@@ -138,13 +138,15 @@ export class PlanBook {
     if (groups.size) for (const item of this.items.values()) groups.get(groupOf(item))?.push(item);
     const meta: Meta = { rev: this.rev, notebookId: this.notebookId, dirty: [...this.dirty] };
     const out = { [`${this.key}meta`]: meta, ...Object.fromEntries([...groups].map(([group, list]) => [`${this.key}g/${group}`, list])) };
-    this.diskWork = this.diskWork
-      .then(() => save(out))
-      .catch((error) => {
+    // Without waiting for the last time to be done, because there may be no later. The storage keeps the order.
+    this.diskWork = Promise.all([this.diskWork, save(out)]).then(
+      () => {},
+      (error) => {
         console.warn('Could not store the planner on this device:', error);
         for (const group of groups.keys()) this.touched.add(group);
         if (!this.closed) this.diskTimer ??= setTimeout(() => void this.writeDisk(), RETRY_DISK);
-      });
+      },
+    );
     return this.diskWork;
   }
 

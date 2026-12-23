@@ -235,7 +235,7 @@ function InkButton({ editor, up }: { editor: Editor; up?: boolean }) {
               <SizeButton editor={editor} />
             </View>
           ),
-          { align: 'end' },
+          { name: 'Color and thickness', align: 'end' },
         )
       }
       style={{ width: 44, height: 46, alignItems: 'center', justifyContent: 'center', marginLeft: up ? 0 : 6 }}>

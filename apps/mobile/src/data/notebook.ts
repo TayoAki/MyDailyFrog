@@ -216,10 +216,10 @@ export class Notebook {
       if (kept.has(id)) out[`${this.key}p/${id}`] = s.elements[id] ?? EMPTY;
       else gone.push(`${this.key}p/${id}`);
     }
-    this.diskWork = this.diskWork
-      .then(() => save(out))
-      .then(() => drop(gone))
-      .catch((error) => {
+    // Without waiting for the last time to be done, because there may be no later. The storage keeps the order.
+    this.diskWork = Promise.all([this.diskWork, save(out), drop(gone)]).then(
+      () => {},
+      (error) => {
         console.warn('Could not store the notebook on this device:', error);
         const again = this.touched;
         again.meta ||= meta;
@@ -227,7 +227,8 @@ export class Notebook {
         again.files ||= files;
         for (const id of pages) again.pages.add(id);
         if (!this.closed) this.diskTimer ??= setTimeout(() => void this.writeDisk(), RETRY_DISK);
-      });
+      },
+    );
     return this.diskWork;
   }
 

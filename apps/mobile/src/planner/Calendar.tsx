@@ -104,6 +104,6 @@ export function pickDay(anchor: ViewInstance | Box, { value, today, min, none, o
         </View>
       );
     },
-    { width: CELL * 7 + 22, ...options },
+    { name: 'Choose a day', width: CELL * 7 + 22, ...options },
   );
 }

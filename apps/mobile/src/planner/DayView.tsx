@@ -41,6 +41,8 @@ export interface DayViewProps {
   tight: boolean;
   /** Hours next to the list. */
   columns: boolean;
+  /** Not much room for either of the two. */
+  narrow: boolean;
   onAdded: (item: PlanItem) => void;
   quick: Ref<{ focus: () => void }>;
   strip: ReactNode;
@@ -50,7 +52,7 @@ export interface DayViewProps {
 }
 
 /** Everything about one day. */
-export function DayView({ items, day, now, tight, columns, onAdded, quick, strip, onLine, onTyping }: DayViewProps) {
+export function DayView({ items, day, now, tight, columns, narrow, onAdded, quick, strip, onLine, onTyping }: DayViewProps) {
   const { today } = now;
   const plan = useMemo(() => planOn(items.values(), day), [items, day]);
   const old = useMemo(() => (day === today ? leftOver(items.values(), today) : []), [items, day, today]);
@@ -62,10 +64,10 @@ export function DayView({ items, day, now, tight, columns, onAdded, quick, strip
   const others = [...plan.todos, ...plan.timed.filter((e) => e.item.check), ...old].filter((e) => !e.done && !e.item.repeat);
   const gap = tight ? 22 : 28;
 
-  const frog = <Frog plan={plan} day={day} today={today} others={others} tight={tight} />;
+  const frog = <Frog plan={plan} day={day} today={today} others={others} tight={tight || narrow} />;
   const line = (
     <View onLayout={(e) => onLine(e.nativeEvent.layout.y)}>
-      <QuickAdd ref={quick} day={day} now={now} onAdded={onAdded} onTyping={onTyping} />
+      <QuickAdd ref={quick} day={day} now={now} short={narrow} onAdded={onAdded} onTyping={onTyping} />
     </View>
   );
   const todos = (

@@ -11,6 +11,7 @@ export interface Layer {
   anchor?: Box;
   align?: 'start' | 'end';
   width?: number;
+  name?: string;
   content: (close: () => void) => ReactNode;
   onClose?: () => void;
   /** Escape and a press outside do nothing, for example while something is being deleted. */
@@ -62,6 +63,8 @@ export type MenuItem =
   | 'divider';
 
 export interface PopoverOptions {
+  /** What it is for, for screen readers. A menu needs none. */
+  name?: string;
   align?: 'start' | 'end';
   width?: number;
   onClose?: () => void;

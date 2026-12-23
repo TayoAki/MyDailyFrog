@@ -1,4 +1,4 @@
-import { changeItem, colors, PLAN_LIMITS, spanLabel, type Day, type DayPlan, type PlanEntry } from '@frog/core';
+import { changeItem, colors, measure, PLAN_LIMITS, spanLabel, type Day, type DayPlan, type PlanEntry } from '@frog/core';
 import { useRef, useState } from 'react';
 import { View, type ViewInstance } from 'react-native';
 import { addToPlan, changePlan, planNow } from '@/data/planner';
@@ -30,7 +30,12 @@ export function Frog({ plan, day, today, others, tight }: { plan: DayPlan; day: 
 
 function Named({ entry, today, tight }: { entry: PlanEntry; today: Day; tight: boolean }) {
   const more = useRef<ViewInstance>(null);
+  const [room, setRoom] = useState(0);
   const { item, done } = entry;
+  const size = tight ? 21 : 27;
+  // The letters get smaller before a long word breaks in the middle.
+  const word = Math.max(...item.title.split(/\s+/).map((w) => measure(w, 'serif', size, 700))) + 1;
+  const k = room ? Math.max(0.7, Math.min(1, room / word)) : 1;
   const menu = () => openEntryMenu(more.current!, entry, today, { align: 'start' });
   return (
     <>
@@ -38,8 +43,8 @@ function Named({ entry, today, tight }: { entry: PlanEntry; today: Day; tight: b
         <View style={{ paddingTop: tight ? 1 : 3 }}>
           <Tick entry={entry} today={today} size={tight ? 26 : 30} />
         </View>
-        <Press aria-label={entryLabel(entry, today)} onPress={() => editPlan(entry)} onLongPress={menu} style={{ flex: 1 }}>
-          <T font="serif" bold size={tight ? 21 : 27} line={tight ? 28 : 35} selectable={false} style={done ? { textDecorationLine: 'line-through', textDecorationColor: 'rgba(23, 78, 57, 0.45)' } : null}>
+        <Press aria-label={entryLabel(entry, today)} onPress={() => editPlan(entry)} onLongPress={menu} onLayout={(e) => setRoom(e.nativeEvent.layout.width)} style={{ flex: 1 }}>
+          <T font="serif" bold size={size * k} line={(tight ? 28 : 35) * k} selectable={false} style={done ? { textDecorationLine: 'line-through', textDecorationColor: 'rgba(23, 78, 57, 0.45)' } : null}>
             {item.title}
           </T>
         </Press>

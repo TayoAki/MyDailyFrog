@@ -11,7 +11,7 @@ import {
   monthDay,
   PLAN_LIMITS,
   planRepeatLabel,
-  readPlan,
+  readTime,
   remindLabel,
   weekDays,
   weekdayOf,
@@ -66,11 +66,11 @@ function tidy(form: PlanForm): PlanForm {
 const STEPS = Array.from({ length: 96 }, (_, i) => i * 15);
 const ROW = 40;
 
-function Times({ value, today, onPick }: { value: number | null; today: Day; onPick: (minute: number | null) => void }) {
+function Times({ value, onPick }: { value: number | null; onPick: (minute: number | null) => void }) {
   const [text, setText] = useState('');
   const list = useRef<ScrollViewInstance>(null);
   const words = text.trim();
-  const typed = words ? readPlan(`x at ${words}`, { today, minute: 0 }).minute : undefined;
+  const typed = readTime(words);
   const rows = words ? (typed === undefined ? [] : [typed]) : [...new Set([...STEPS, ...(value === null ? [] : [value])])].sort((a, b) => a - b);
   // The morning is where most plans start.
   const y = words ? 0 : Math.max(0, rows.indexOf(value ?? 8 * 60) * ROW - ROW);
@@ -190,7 +190,8 @@ function PlanDialog({ entry, start, onDone }: { entry: PlanEntry | null; start: 
     // Something with a time is an appointment, and somebody wants to hear about it. Both can be changed.
     set({ minute: next, ...(minute === null && next !== null ? { remind: remind ?? REMIND, check: item ? form.check : false } : null) });
 
-  const half = { flexGrow: 1, flexShrink: 1, flexBasis: '45%' } as const;
+  // Two next to each other are narrow on a phone, so there they go without a picture.
+  const half = { flexGrow: 1, flexShrink: 1, flexBasis: '45%', ...(compact ? { paddingLeft: 14, paddingRight: 10, gap: 6 } : null) } as const;
   const row = { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 10 } as const;
   return (
     <Dialog
@@ -251,14 +252,13 @@ function PlanDialog({ entry, start, onDone }: { entry: PlanEntry | null; start: 
               (close) => (
                 <Times
                   value={minute}
-                  today={today}
                   onPick={(to) => {
                     close();
                     setTime(to);
                   }}
                 />
               ),
-              { width: 230 },
+              { name: 'Choose a time', width: 230 },
             )
           }
         />
