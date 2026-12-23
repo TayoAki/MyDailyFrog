@@ -84,5 +84,6 @@ it. Scheduled tasks are the exception: they write a new page.
   the greeting on the shelf.
 - Colors, fonts and radii come from `core/src/theme.ts` and `apps/mobile/src/ui`.
 - Three layouts (`useLayout`): wide from 1100, medium from 700, compact below that or below 480 high. Check all three.
+  `e2e/layout.test.mjs` looks for words that do not fit. New screens and dialogs belong in there.
 - Everything that can be pressed has a name for screen readers; the browser tests find things by those names.
 - Tests describe what somebody experiences ("changes made without a connection are sent later"), not functions.
