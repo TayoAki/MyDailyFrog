@@ -220,7 +220,7 @@ function Task({ item, onEdit, onChange }: { item: Item; onEdit: () => void; onCh
             );
           }}
         />
-        <IconButton ref={more} icon="more" tip="Options" size={40} aria-haspopup="menu" onPress={menu} />
+        <IconButton ref={more} icon="more" tip="Options for this task" size={40} aria-haspopup="menu" onPress={menu} />
       </View>
       <T size={15} line={22} color={colors.muted}>
         {timingLabel(item.timing)}

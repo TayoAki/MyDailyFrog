@@ -41,7 +41,7 @@ const Tile = memo(function Tile({ t, on, width, onPick }: { t: Template; on: boo
       <View style={{ width, height, borderRadius: 8, borderWidth: on ? 2 : 1, borderColor: on ? colors.primary : colors.border, backgroundColor: colors.white, overflow: 'hidden', alignItems: 'center' }}>
         <TemplateSample id={t.id} width={width - 2} height={height - 2} />
       </View>
-      <T size={16} line={24} bold={on} numberOfLines={1} selectable={false} style={{ marginTop: 6 }}>
+      <T size={16} line={24} bold={on} numberOfLines={2} selectable={false} style={{ marginTop: 6 }}>
         {t.name}
       </T>
     </Press>

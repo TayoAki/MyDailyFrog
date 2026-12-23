@@ -12,6 +12,7 @@ import { useLayout } from '@/lib/layout';
 import { openShelf } from '@/lib/open';
 import { AskPip } from '@/panels/AskPip';
 import { VoiceNotes } from '@/panels/VoiceNotes';
+import { Behind } from '@/ui/Behind';
 import { Button, Spinner } from '@/ui/Button';
 import { complain, toast } from '@/ui/overlay';
 import { Pip } from '@/ui/Pip';
@@ -123,15 +124,17 @@ function Open({ notebook, pageId, onKeep, onSignIn }: NotebookViewProps) {
   const side = panel === 'pip' ? <AskPip editor={editor} onSignIn={onSignIn} /> : panel === 'voice' ? <VoiceNotes editor={editor} /> : null;
   return (
     <View style={{ flex: 1, backgroundColor: colors.desk }}>
-      <Header editor={editor} onKeep={onKeep} />
-      <View style={{ flex: 1, flexDirection: 'row' }}>
-        {compact || (size === 'medium' && side) ? null : <Rail editor={editor} inset={insets.left} />}
-        <View style={{ flex: 1 }}>
-          <Stage editor={editor} camera={camera} compact={compact} />
-          {compact && canEdit ? <BottomBar editor={editor} width={width - insets.left - insets.right} inset={insets.bottom} /> : null}
+      <Behind hidden={side !== null && compact}>
+        <Header editor={editor} onKeep={onKeep} />
+        <View style={{ flex: 1, flexDirection: 'row' }}>
+          {compact || (size === 'medium' && side) ? null : <Rail editor={editor} inset={insets.left} />}
+          <View style={{ flex: 1 }}>
+            <Stage editor={editor} camera={camera} compact={compact} />
+            {compact && canEdit ? <BottomBar editor={editor} width={width - insets.left - insets.right} inset={insets.bottom} /> : null}
+          </View>
+          {side && !compact ? <Side style={{ width: 370 + insets.right, paddingRight: insets.right, borderLeftWidth: 1, borderColor: '#e0e7de' }}>{side}</Side> : null}
         </View>
-        {side && !compact ? <Side style={{ width: 370 + insets.right, paddingRight: insets.right, borderLeftWidth: 1, borderColor: '#e0e7de' }}>{side}</Side> : null}
-      </View>
+      </Behind>
       {side && compact ? <Side style={{ position: 'absolute', left: 0, top: 0, right: 0, bottom: 0, zIndex: 3, paddingTop: insets.top, paddingLeft: insets.left, paddingRight: insets.right }}>{side}</Side> : null}
     </View>
   );

@@ -120,9 +120,9 @@ export function Select({ name, value, label, onOpen, icon, height = 48, style, d
       disabled={disabled}
       onPress={() => node && onOpen(node)}
       hover={{ backgroundColor: '#f7faf5' }}
-      style={[{ height, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.white, paddingLeft: 16, paddingRight: 12, flexDirection: 'row', alignItems: 'center', gap: 10 }, style]}>
+      style={[{ minHeight: height, borderWidth: 1, borderColor: colors.border, borderRadius: 13, backgroundColor: colors.white, paddingLeft: 16, paddingRight: 12, paddingVertical: 5, flexDirection: 'row', alignItems: 'center', gap: 10 }, style]}>
       {icon ? <Icon name={icon} size={20} /> : null}
-      <T bold={label} numberOfLines={1} selectable={false} style={{ flex: 1 }}>
+      <T bold={label} line={22} numberOfLines={2} selectable={false} style={{ flex: 1 }}>
         {label ? `${name} ${value}` : value}
       </T>
       <Icon name={expanded ? 'up' : 'down'} size={20} />

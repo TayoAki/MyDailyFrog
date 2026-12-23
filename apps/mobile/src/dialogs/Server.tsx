@@ -89,7 +89,7 @@ function Server({ close }: { close: () => void }) {
       <Label>Project URL</Label>
       <Input name="Project URL" placeholder="https://frog.example.com" value={address} onChangeText={edit(setAddress)} autoCapitalize="none" autoCorrect={false} keyboardType="url" textContentType="URL" />
       <Label style={{ marginTop: 26 }}>Access token</Label>
-      <Input name="Access token" placeholder="Paste the token from your server" value={token} onChangeText={edit(setToken)} autoCapitalize="none" autoCorrect={false} secureTextEntry autoComplete="off" onSubmitEditing={test} />
+      <Input name="Access token" placeholder="Paste it from your server" value={token} onChangeText={edit(setToken)} autoCapitalize="none" autoCorrect={false} secureTextEntry autoComplete="off" onSubmitEditing={test} />
       <Problem>{problem || (own && !changed && !tested ? trouble : '')}</Problem>
       {tested ? (
         <View role="status" style={{ flexDirection: 'row', gap: 10, alignItems: 'center', marginTop: 14 }}>

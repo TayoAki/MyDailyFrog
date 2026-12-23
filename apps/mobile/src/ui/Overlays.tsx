@@ -5,6 +5,7 @@ import Animated, { FadeOut, useReducedMotion } from 'react-native-reanimated';
 import { useInsets } from '@/lib/insets';
 import { useCovered } from '@/lib/keyboard';
 import { useLayout } from '@/lib/layout';
+import { Behind } from './Behind';
 import { Icon } from './Icon';
 import { closeLayer, hideToast, useOverlays, type Layer } from './overlay';
 import { Press } from './Press';
@@ -157,20 +158,17 @@ function MenuLayer({ layer, top }: { layer: Layer; top: boolean }) {
   );
 }
 
-/** The screens. Phones have to be told that a screen reader leaves them out while a dialog or a menu is open. */
+/** The screens. In a browser a dialog keeps the focus by itself, and gives it back to them. */
 export function Screens({ children }: { children: ReactNode }) {
   const covered = useOverlays((s) => s.layers.length > 0);
-  return (
-    <View style={{ flex: 1 }} collapsable={false} aria-hidden={!web && covered}>
-      {children}
-    </View>
-  );
+  return <Behind hidden={!web && covered}>{children}</Behind>;
 }
 
 /** Everything that floats above the screens. Rendered once, at the root. */
 export function Overlays() {
   const layers = useOverlays((s) => s.layers);
   const toasts = useOverlays((s) => s.toasts);
+  const { width } = useLayout();
   const insets = useInsets();
   const covered = useCovered();
   const still = useReducedMotion();
@@ -200,7 +198,8 @@ export function Overlays() {
       {layers.map((l) => (l.kind === 'dialog' ? <DialogLayer key={l.id} layer={l} top={l === top} /> : <MenuLayer key={l.id} layer={l} top={l === top} />))}
       <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: (covered || insets.bottom) + 22, alignItems: 'center', gap: 10 }} aria-live="polite">
         {toasts.map((t) => (
-          <Animated.View key={t.id} exiting={FadeOut.duration(140)} style={[{ maxWidth: 520 }, still ? null : RISE]}>
+          // On phones, long words would otherwise make it wider than the screen.
+          <Animated.View key={t.id} exiting={FadeOut.duration(140)} style={[{ maxWidth: Math.min(520, width - insets.left - insets.right - 32) }, still ? null : RISE]}>
             <View
               role={t.tone === 'error' ? 'alert' : 'status'}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.ink, borderRadius: 14, paddingLeft: 16, paddingRight: 8, minHeight: 48, boxShadow: '0 10px 30px rgba(16, 42, 32, 0.28)' }}>

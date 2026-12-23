@@ -3,7 +3,7 @@ import { after, before, describe, it } from 'node:test';
 import { newId, type Page, type PageElement, type TextElement } from '@frog/core';
 import { boot, page, PNG, words, type Harness } from '../../server/test/helpers';
 import { api, ApiError, type Remote } from '../src/data/api';
-import { Notebook, stored, unsentNotebooks } from '../src/data/notebook';
+import { Notebook, unsentNotebooks } from '../src/data/notebook';
 import * as files from './fakes/files';
 import * as kv from './fakes/kv';
 

@@ -20,7 +20,9 @@ function Row({ icon, lead, title, detail, children }: { icon?: IconName; lead?: 
       {lead}
       {icon ? <Icon name={icon} /> : null}
       <View style={{ flex: 1 }}>
-        <T numberOfLines={1}>{title}</T>
+        <T line={22} numberOfLines={2}>
+          {title}
+        </T>
         {detail ? (
           <T size={14} color={colors.muted} numberOfLines={1}>
             {detail}

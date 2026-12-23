@@ -10,9 +10,8 @@ import { shareNotebook } from '@/dialogs/Share';
 import { useInsets } from '@/lib/insets';
 import { useLayout } from '@/lib/layout';
 import { openShelf } from '@/lib/open';
-import { openAccountMenu, useUnread } from '@/shelf/accountMenu';
+import { AccountButton } from '@/shelf/AccountButton';
 import { openNotebookMenu } from '@/shelf/notebookMenu';
-import { Avatar } from '@/ui/Avatar';
 import { Button, IconButton, LinkButton } from '@/ui/Button';
 import { Icon } from '@/ui/Icon';
 import { openMenu } from '@/ui/Menu';
@@ -98,11 +97,9 @@ export function Header({ editor, onKeep }: HeaderProps) {
   const canEdit = useBook(editor.notebook, () => editor.notebook.canEdit);
   const item = useLibrary((s) => s.items.find((n) => n.id === editor.notebook.id));
   const user = useSession((s) => (s.phase === 'in' ? s.user : null));
-  const unread = useUnread();
   const page = usePage(editor);
   const panel = useEditor(editor, (s) => s.panel);
   const title = useRef<ViewInstance>(null);
-  const avatar = useRef<ViewInstance>(null);
   const more = useRef<ViewInstance>(null);
   const name = summary?.title ?? '';
 
@@ -186,11 +183,7 @@ export function Header({ editor, onKeep }: HeaderProps) {
         {share ? roomy ? <Button label="Share" onPress={share} style={{ minWidth: 90 }} /> : <IconButton icon="share" tip="Share" onPress={share} /> : null}
         {onKeep ? <Button label={keepLabel} onPress={onKeep} /> : null}
         <Button kind="primary" icon="sparkle" label="Ask Pip" aria-pressed={panel === 'pip'} onPress={() => editor.setPanel(panel === 'pip' ? null : 'pip')} style={{ paddingHorizontal: 17 }} />
-        {user ? (
-          <Press ref={avatar} tip={unread ? `Your account, ${unread} new messages` : 'Your account'} aria-haspopup="menu" onPress={() => avatar.current && openAccountMenu(avatar.current)} style={{ borderRadius: 24, marginLeft: 2 }}>
-            <Avatar name={user.name || user.email} size={48} dot={unread > 0} />
-          </Press>
-        ) : null}
+        {user ? <AccountButton gap={2} /> : null}
       </View>
     </View>
   );

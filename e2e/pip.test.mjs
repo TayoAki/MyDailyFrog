@@ -90,7 +90,7 @@ scenario('a scheduled task adds a page by itself', async (join) => {
 
   await lee.button('Schedule').click();
   await lee.button(/^Your tasks/).click();
-  await lee.button('Options').click();
+  await lee.button('Options for this task').click();
   await lee.item('Do it now').click();
   const book = await lee.stored(id, (b) => b.pages.length === 2, 'the new page');
   assert.equal(book.pages[1].title, 'Photosynthesis this week');

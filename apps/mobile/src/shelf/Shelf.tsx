@@ -12,7 +12,6 @@ import { useInsets } from '@/lib/insets';
 import { DISMISS_KEYBOARD } from '@/lib/keyboard';
 import { useLayout } from '@/lib/layout';
 import { openPage } from '@/lib/open';
-import { Avatar } from '@/ui/Avatar';
 import { Button, IconButton, Spinner } from '@/ui/Button';
 import { Input } from '@/ui/Field';
 import { Icon } from '@/ui/Icon';
@@ -20,7 +19,7 @@ import { openMenu } from '@/ui/Menu';
 import { Pip } from '@/ui/Pip';
 import { Press } from '@/ui/Press';
 import { T } from '@/ui/Text';
-import { openAccountMenu, useUnread } from './accountMenu';
+import { AccountButton } from './AccountButton';
 import { openNotebookMenu } from './notebookMenu';
 
 type Tab = 'all' | 'favorites' | 'trash';
@@ -56,7 +55,7 @@ function Card({ item, width, now }: { item: ShelfItem; width: number; now: numbe
         ) : null}
       </Press>
       <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 14 }}>
-        <T bold size={18} line={26} numberOfLines={1} style={{ flex: 1 }}>
+        <T bold size={Math.min(18, width / 9)} line={26} numberOfLines={1} style={{ flex: 1 }}>
           {item.title}
         </T>
         <IconButton ref={more} icon="more" tip={`Options for ${item.title}`} size={32} iconSize={20} aria-haspopup="menu" onPress={menu} style={{ marginRight: -4 }} />
@@ -157,7 +156,8 @@ function Tabs({ tab, counts, onTab, sort, onSort, compact }: { tab: Tab; counts:
 }
 
 export function Shelf() {
-  const { width, compact } = useLayout();
+  const { width, size, compact } = useLayout();
+  const wide = size === 'wide';
   const insets = useInsets();
   const now = useNow();
   const user = useSession((s) => s.user);
@@ -170,8 +170,6 @@ export function Shelf() {
   const [hits, setHits] = useState<{ q: string; list: SearchHit[] }>({ q: '', list: [] });
   const [pulling, setPulling] = useState(false);
   const search = useRef<TextInputInstance>(null);
-  const avatar = useRef<ViewInstance>(null);
-  const unread = useUnread();
   const q = query.trim();
   const settled = useSettled(q, 250);
 
@@ -206,7 +204,7 @@ export function Shelf() {
   const side = compact ? 20 + Math.max(insets.left, insets.right) : Math.max(32, (width - 1200) / 2);
   const room = width - side * 2;
   const gap = compact ? 18 : 28;
-  const columns = Math.max(2, Math.floor((room + gap) / ((compact ? 150 : 200) + gap)));
+  const columns = Math.max(2, Math.floor((room + gap) / ((compact ? 150 : 180) + gap)));
   const cover = Math.min(210, Math.floor((room - gap * (columns - 1)) / columns));
   const pitch = columns > 1 ? (room - cover * columns) / (columns - 1) : 0;
 
@@ -214,7 +212,7 @@ export function Shelf() {
     <Input
       ref={search}
       name="Search notebooks"
-      placeholder="Search notebooks…"
+      placeholder={compact || width >= 800 ? 'Search notebooks…' : 'Search…'}
       value={query}
       onChangeText={setQuery}
       icon={compact ? 'search' : undefined}
@@ -224,11 +222,11 @@ export function Shelf() {
       onKeyPress={(e) => {
         if (e.nativeEvent.key === 'Escape') (setQuery(''), search.current?.blur());
       }}
-      box={compact ? { flex: 1 } : { width: Math.min(288, width * 0.26) }}
+      box={compact ? { flex: 1 } : { width: 288, flexShrink: 1 }}
       after={
         query || compact ? (
           <IconButton icon="close" tip="Clear search" size={38} iconSize={18} onPress={() => (setQuery(''), setSearching(false))} />
-        ) : Platform.OS === 'web' ? (
+        ) : Platform.OS === 'web' && wide ? (
           <T size={13} color={colors.muted} style={{ paddingRight: 14 }} aria-hidden>
             {isMac ? '⌘K' : 'Ctrl K'}
           </T>
@@ -237,6 +235,8 @@ export function Shelf() {
     />
   );
 
+  // The name is seven times as wide as high. It has to fit next to the buttons, and the search field takes what is left.
+  const name = compact ? Math.min(23, (width - 190) / 7) : Math.min(34, width / 29);
   const header = (
     <View style={{ backgroundColor: colors.white, paddingTop: insets.top, borderBottomWidth: 1, borderColor: '#f0f1ea', zIndex: 1 }}>
       <View style={{ height: compact ? 64 : 83, flexDirection: 'row', alignItems: 'center', gap: compact ? 8 : 19, paddingLeft: compact ? 20 + insets.left : 66 * Math.min(1, width / 1440), paddingRight: compact ? 16 + insets.right : 72 * Math.min(1, width / 1440) }}>
@@ -244,7 +244,7 @@ export function Shelf() {
           field
         ) : (
           <>
-            <T font="serif" bold size={compact ? 23 : 34} numberOfLines={1} selectable={false} style={{ flex: 1 }}>
+            <T font="serif" bold size={name} numberOfLines={1} selectable={false} style={{ flexGrow: 1, flexShrink: compact ? 1 : 0 }}>
               My Daily Frog
             </T>
             {compact ? <IconButton icon="search" tip="Search notebooks" onPress={() => setSearching(true)} /> : field}
@@ -253,11 +253,9 @@ export function Shelf() {
                 <Icon name="plus" color={colors.white} />
               </Press>
             ) : (
-              <Button kind="primary" icon="plus" label="New notebook" onPress={newNotebook} style={{ minWidth: 187 }} />
+              <Button kind="primary" icon="plus" label="New notebook" onPress={newNotebook} style={{ minWidth: wide ? 187 : 0 }} />
             )}
-            <Press ref={avatar} tip={unread ? `Your account, ${unread} new messages` : 'Your account'} aria-haspopup="menu" onPress={() => avatar.current && openAccountMenu(avatar.current)} style={{ borderRadius: 24, marginLeft: compact ? 0 : 4 }}>
-              <Avatar name={user?.name || user?.email || '?'} size={compact ? 40 : 48} dot={unread > 0} />
-            </Press>
+            <AccountButton size={compact ? 40 : 48} gap={compact ? 0 : 4} />
           </>
         )}
       </View>
