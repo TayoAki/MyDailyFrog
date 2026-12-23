@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   byPaintOrder,
+  caretBox,
   clock,
   contentColumn,
   cutStroke,
@@ -186,6 +187,16 @@ describe('elements', () => {
   });
   it('lists words in reading order', () => {
     assert.equal(pageText([{ ...words('second'), y: 300 }, words('first'), stroke([0, 0])]), 'first\nsecond');
+  });
+  it('knows about where the cursor is', () => {
+    const el: TextElement = { ...base, type: 'text', x: 100, y: 200, w: 400, h: 90, text: 'one\ntwo', font: 'sans', size: 30, weight: 400, color: '#000000' };
+    const start = caretBox(el, 0);
+    assert.deepEqual([start.x, start.y], [100, 200]);
+    const end = caretBox(el, 7);
+    assert.ok(end.x > 140 && end.x < 160, String(end.x));
+    assert.equal(end.y, 200 + end.h);
+    assert.ok(caretBox({ ...el, align: 'center' }, 3).x > 300);
+    assert.equal(caretBox({ ...el, align: 'right' }, 3).x, 500);
   });
 });
 

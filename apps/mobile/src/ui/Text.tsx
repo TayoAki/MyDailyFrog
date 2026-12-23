@@ -1,6 +1,6 @@
 import { colors, type FontName } from '@frog/core';
 import { Text, type TextProps } from 'react-native';
-import { family } from '@/lib/fonts';
+import { family } from '@/lib/family';
 
 export interface TProps extends TextProps {
   size?: number;

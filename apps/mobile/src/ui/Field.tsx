@@ -1,7 +1,7 @@
 import { colors } from '@frog/core';
 import { useState, type ReactNode, type Ref } from 'react';
 import { Platform, TextInput, View, type StyleProp, type TextInputInstance, type TextInputProps, type ViewInstance, type ViewStyle } from 'react-native';
-import { family } from '@/lib/fonts';
+import { family } from '@/lib/family';
 import { Icon, type IconName } from './Icon';
 import { Press } from './Press';
 import { T } from './Text';

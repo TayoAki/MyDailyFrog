@@ -1,12 +1,25 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "paths": {
-      "@/lib/kv": ["./fakes/kv.ts"],
-      "@/data/files": ["./fakes/files.ts"],
-      "@/*": ["../src/*"]
+      "@/lib/kv": [
+        "./fakes/kv.ts"
+      ],
+      "@/data/files": [
+        "./fakes/files.ts"
+      ],
+      "@shopify/react-native-skia": [
+        "./fakes/skia.ts"
+      ],
+      "@/*": [
+        "../src/*"
+      ]
     }
   },
-  "include": ["."]
+  "include": [
+    "."
+  ]
 }

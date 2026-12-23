@@ -2,10 +2,11 @@ import { colors, lineHeight, STICKY_PAD } from '@frog/core';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, TextInput, View, type TextInputInstance } from 'react-native';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
-import { family } from '@/lib/fonts';
+import { family } from '@/lib/family';
 import { useOverlays } from '@/ui/overlay';
 import type { Camera } from './camera';
 import type { Editor, Writable } from './editor';
+import { widest } from './select';
 import { useEditor } from './useEditor';
 
 const web = Platform.OS === 'web';
@@ -29,14 +30,18 @@ function Box({ editor, camera, el }: { editor: Editor; camera: Camera; el: Writa
   const font = sticky ? 'hand' : el.font;
   const pad = sticky ? STICKY_PAD : 0;
   // Room on the right, so a growing line never wraps before the box has grown with it.
-  const spare = sticky ? 1 : el.auto && (!el.align || el.align === 'left') ? el.size * k * 2 : 1;
+  const spare = !sticky && el.auto && (!el.align || el.align === 'left') ? 1 + Math.min(el.size * 2, widest(el) - el.w) * k : 1;
   // An empty box is as wide as its hint.
   const hint = sticky || text ? 0 : Math.max(0, el.size * 4.2 - el.w) * k;
 
   useEffect(() => {
-    const node = input.current;
-    if (web) (node as unknown as HTMLTextAreaElement | null)?.focus({ preventScroll: true });
-    else node?.focus();
+    if (!web) {
+      input.current?.focus();
+      return;
+    }
+    const node = input.current as unknown as HTMLTextAreaElement;
+    node.focus({ preventScroll: true });
+    node.setSelectionRange(node.value.length, node.value.length);
   }, []);
 
   const blurred = () => {
@@ -59,6 +64,10 @@ function Box({ editor, camera, el }: { editor: Editor; camera: Camera; el: Writa
           onChangeText={(value) => {
             setText(value);
             editor.type(value);
+          }}
+          onSelectionChange={(e) => {
+            editor.caret = e.nativeEvent.selection.end;
+            editor.follow();
           }}
           onBlur={blurred}
           maxLength={20_000}

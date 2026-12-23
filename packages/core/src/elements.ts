@@ -43,6 +43,17 @@ export function fitSticky(el: StickyElement): StickyElement {
   return { ...el, h: Math.max(el.h, Math.ceil(stickyLayout(el).height + STICKY_PAD * 2 - 8)) };
 }
 
+/** Where the cursor stands while someone types, close enough to keep it in sight. */
+export function caretBox(el: TextElement | StickyElement, at: number): Box {
+  const before = { ...el, text: el.text.slice(0, at) };
+  const { lines, lineHeight } = before.type === 'sticky' ? stickyLayout(before) : textLayout(before);
+  const [font, weight, pad] = el.type === 'sticky' ? (['hand', 400, STICKY_PAD] as const) : ([el.font, el.weight, 0] as const);
+  const used = measure(lines.at(-1)!, font, el.size, weight);
+  const align = el.type === 'text' ? el.align : undefined;
+  const x = align === 'right' ? el.x + el.w : align === 'center' ? el.x + (el.w + used) / 2 : el.x + pad + used;
+  return { x, y: el.y + pad + (lines.length - 1) * lineHeight, w: 2, h: lineHeight };
+}
+
 function linePrims(line: string, x: number, y: number, font: FontName, size: number, weight: Weight, fill: string, align: Align = 'left'): Prim[] {
   if (!line) return [];
   const runs = textRuns(line, font, size, weight);

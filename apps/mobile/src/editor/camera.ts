@@ -2,6 +2,15 @@ import type { Box, Point } from '@frog/core';
 import { cancelAnimation, Easing, makeMutable, withDecay, withTiming } from 'react-native-reanimated';
 import { clampView, MAX_SCALE, revealView, zoomView, type Stage, type View } from './view';
 
+/** Lets the paper roll on after a flick. */
+export function fling({ tx, ty, scale, stage }: Pick<Camera, 'tx' | 'ty' | 'scale' | 'stage'>, vx: number, vy: number): void {
+  'worklet';
+  const low = clampView({ tx: -1e6, ty: -1e6, scale: scale.value }, stage.value);
+  const high = clampView({ tx: 1e6, ty: 1e6, scale: scale.value }, stage.value);
+  if (Math.abs(vx) > 40 && tx.value > low.tx && tx.value < high.tx) tx.value = withDecay({ velocity: vx, clamp: [low.tx, high.tx] });
+  if (Math.abs(vy) > 40 && ty.value > low.ty && ty.value < high.ty) ty.value = withDecay({ velocity: vy, clamp: [low.ty, high.ty] });
+}
+
 /** Where the paper is on screen. The values live on the UI thread, so moving it never waits for React. */
 export class Camera {
   readonly tx = makeMutable(0);
@@ -12,6 +21,8 @@ export class Camera {
   readonly least = makeMutable(0.2);
   /** Where the page is first shown, to go back to. */
   home: View = { tx: 0, ty: 0, scale: 1 };
+  /** The zoom at the latest press. On phones, reading the live value makes this thread wait for the other one. */
+  zoom = 1;
 
   get view(): View {
     return { tx: this.tx.value, ty: this.ty.value, scale: this.scale.value };
@@ -41,13 +52,8 @@ export class Camera {
     this.jump(clampView({ tx: v.tx + dx, ty: v.ty + dy, scale: v.scale }, this.stage.value));
   }
 
-  /** Lets the paper roll on after a flick. */
   fling(vx: number, vy: number): void {
-    const { tx, ty, scale } = this.view;
-    const low = clampView({ tx: -1e6, ty: -1e6, scale }, this.stage.value);
-    const high = clampView({ tx: 1e6, ty: 1e6, scale }, this.stage.value);
-    if (Math.abs(vx) > 40 && tx > low.tx && tx < high.tx) this.tx.value = withDecay({ velocity: vx, clamp: [low.tx, high.tx] });
-    if (Math.abs(vy) > 40 && ty > low.ty && ty < high.ty) this.ty.value = withDecay({ velocity: vy, clamp: [low.ty, high.ty] });
+    fling(this, vx, vy);
   }
 
   zoomAt(factor: number, x: number, y: number): void {
@@ -72,6 +78,7 @@ export class Camera {
 
   toPage(x: number, y: number): Point {
     const v = this.view;
+    this.zoom = v.scale;
     return { x: (x - v.tx) / v.scale, y: (y - v.ty) / v.scale };
   }
 

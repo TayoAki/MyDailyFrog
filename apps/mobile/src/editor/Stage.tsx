@@ -1,6 +1,6 @@
 import { colors } from '@frog/core';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { View } from 'react-native';
+import { Platform, View, type ViewInstance, type ViewStyle } from 'react-native';
 import { useAnimatedReaction } from 'react-native-reanimated';
 import { scheduleOnRN } from 'react-native-worklets';
 import { imagesOf } from '@/draw/images';
@@ -18,6 +18,9 @@ import { usePage } from './useEditor';
 import { useKeyboardRoom } from './keyboard';
 import { clampView, homeView, type Stage as Area } from './view';
 
+/** A browser scrolls to the cursor by itself, unless there is nothing it could scroll. The camera follows it instead. */
+const STAGE = { flex: 1, backgroundColor: colors.desk, overflow: Platform.OS === 'web' ? 'clip' : 'hidden' } as ViewStyle;
+
 /** Where the page lies, with the tools that float above it. */
 export function Stage({ editor, camera, compact }: { editor: Editor; camera: Camera; compact: boolean }) {
   const [size, setSize] = useState<{ w: number; h: number } | null>(null);
@@ -26,14 +29,16 @@ export function Stage({ editor, camera, compact }: { editor: Editor; camera: Cam
   const bar = canEdit && !compact;
   const image = useMemo(() => imagesOf(editor.notebook.remote), [editor]);
   useCamera(editor, camera, page?.id ?? null, page?.template ?? 'blank', size, bar ? 101 : compact ? 14 : 40, compact ? 24 : 60);
-  useKeyboardRoom(editor, camera);
+  const node = useRef<ViewInstance>(null);
+  useKeyboardRoom(editor, camera, node);
   return (
     <View
+      ref={node}
       onLayout={(e) => {
         const { width: w, height: h } = e.nativeEvent.layout;
         setSize((s) => (s && s.w === w && s.h === h ? s : { w, h }));
       }}
-      style={{ flex: 1, backgroundColor: colors.desk, overflow: 'hidden' }}>
+      style={STAGE}>
       {size ? (
         <>
           <Surface editor={editor} camera={camera} image={image} />

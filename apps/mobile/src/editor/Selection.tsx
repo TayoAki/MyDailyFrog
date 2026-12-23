@@ -8,7 +8,7 @@ import { Press } from '@/ui/Press';
 import { T } from '@/ui/Text';
 import type { Camera } from './camera';
 import { paletteFor, type Editor } from './editor';
-import { handlesOf, refit } from './select';
+import { handlesOf, OUTLINE, refit, type Handle } from './select';
 import { useKeepFocus } from './keepFocus';
 import { copySelection } from './paperMenu';
 import { FONT_LABELS, openColors, Swatch, TEXT_SIZES, widthMenu } from './styles';
@@ -16,15 +16,16 @@ import { useEditor, useSelected } from './useEditor';
 
 const LINE = '#2f7a5b';
 
+/** Which way a handle keeps away from the selection. */
+const away = (id: Handle): [number, number] => (id === 'start' || id === 'end' ? [0, 0] : [id.endsWith('e') ? OUTLINE : -OUTLINE, id === 'e' || id === 'w' ? 0 : id.startsWith('s') ? OUTLINE : -OUTLINE]);
+
 /** Stays at a point of the page, but keeps its own size at every zoom. */
-function Pin({ camera, x, y, size, children }: { camera: Camera; x: number; y: number; size: number; children: React.ReactNode }) {
+function Pin({ camera, id, x, y }: { camera: Camera; id: Handle; x: number; y: number }) {
   const { tx, ty, scale } = camera;
-  const style = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value + x * scale.value - size / 2 }, { translateY: ty.value + y * scale.value - size / 2 }] }), [x, y, size]);
-  return (
-    <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: size, height: size }, style]}>
-      {children}
-    </Animated.View>
-  );
+  const [dx, dy] = away(id);
+  const [w, h] = id === 'e' || id === 'w' ? [7, 18] : [12, 12];
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: tx.value + x * scale.value + dx - w / 2 }, { translateY: ty.value + y * scale.value + dy - h / 2 }] }), [x, y, dx, dy, w, h]);
+  return <Animated.View pointerEvents="none" style={[{ position: 'absolute', left: 0, top: 0, width: w, height: h, borderRadius: 6, borderWidth: 1.5, borderColor: LINE, backgroundColor: colors.white }, style]} />;
 }
 
 function Frame({ camera, box, pad, style }: { camera: Camera; box: { x: number; y: number; w: number; h: number }; pad: number; style: object }) {
@@ -54,26 +55,8 @@ export function Selection({ editor, camera, tight }: { editor: Editor; camera: C
     <>
       {box && !editing ? (
         <>
-          {line ? null : <Frame camera={camera} box={box} pad={3} style={{ borderWidth: 1.5, borderColor: LINE, borderRadius: 3 }} />}
-          {marquee
-            ? null
-            : handlesOf(selected).map((h) => (
-                <Pin key={h.id} camera={camera} x={h.x} y={h.y} size={14}>
-                  <View
-                    style={{
-                      position: 'absolute',
-                      left: h.id === 'e' || h.id === 'w' ? 4 : 1,
-                      top: h.id === 'e' || h.id === 'w' ? -2 : 1,
-                      width: h.id === 'e' || h.id === 'w' ? 6 : 12,
-                      height: h.id === 'e' || h.id === 'w' ? 18 : 12,
-                      borderRadius: 6,
-                      borderWidth: 1.5,
-                      borderColor: LINE,
-                      backgroundColor: colors.white,
-                    }}
-                  />
-                </Pin>
-              ))}
+          {line ? null : <Frame camera={camera} box={box} pad={OUTLINE} style={{ borderWidth: 1.5, borderColor: LINE, borderRadius: 3 }} />}
+          {marquee ? null : handlesOf(selected).map((h) => <Pin key={h.id} camera={camera} {...h} />)}
         </>
       ) : null}
       {marquee ? <Frame camera={camera} box={marquee} pad={0} style={{ borderWidth: 1, borderColor: LINE, backgroundColor: 'rgba(47, 122, 91, 0.08)' }} /> : null}
@@ -157,7 +140,7 @@ function Bar({ editor, camera, selected, box, tight }: { editor: Editor; camera:
       ) : null}
       {allText && first ? (
         <Choice
-          label={FONT_LABELS[first.font]}
+          label={tight && first.font === 'hand' ? 'Hand' : FONT_LABELS[first.font]}
           tip="Font"
           onPress={(a) => openMenu(a, (Object.keys(FONT_LABELS) as FontName[]).map((font) => ({ label: FONT_LABELS[font], checked: first.font === font, run: () => restyle({ font }) })))}
         />
@@ -194,9 +177,11 @@ function Bar({ editor, camera, selected, box, tight }: { editor: Editor; camera:
         </Tool>
       ) : null}
       <View style={{ width: 1, height: 24, backgroundColor: '#e1e7df', marginHorizontal: 3 }} />
-      <Tool tip="Duplicate" onPress={() => editor.duplicate()}>
-        <Icon name="copy" size={20} />
-      </Tool>
+      {tight ? null : (
+        <Tool tip="Duplicate" onPress={() => editor.duplicate()}>
+          <Icon name="copy" size={20} />
+        </Tool>
+      )}
       <Tool tip="Delete" onPress={() => editor.remove()}>
         <Icon name="trash" size={20} />
       </Tool>
@@ -210,6 +195,7 @@ function Bar({ editor, camera, selected, box, tight }: { editor: Editor; camera:
               { label: 'Send to back', icon: 'back', run: () => editor.restack('back') },
               selected.length > 1 && { label: editor.grouped ? 'Ungroup' : 'Group', icon: 'shapes', run: () => editor.toggleGroup() },
               'divider',
+              tight && { label: 'Duplicate', icon: 'plus', run: () => editor.duplicate() },
               { label: 'Copy', icon: 'copy', run: () => copySelection(editor) },
               { label: 'Cut', icon: 'close', run: () => copySelection(editor, true) },
             ],

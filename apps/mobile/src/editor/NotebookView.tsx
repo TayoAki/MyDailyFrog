@@ -69,7 +69,7 @@ export function NotebookView(props: NotebookViewProps) {
 function Open({ notebook, pageId, onKeep }: NotebookViewProps) {
   const [{ editor, camera }] = useState(() => {
     const camera = new Camera();
-    const editor = new Editor(notebook, () => camera.scale.value, pageId ?? lastPage(notebook.id));
+    const editor = new Editor(notebook, () => camera.zoom, pageId ?? lastPage(notebook.id));
     editor.openLink = (url) => void Linking.openURL(url).catch(complain);
     return { editor, camera };
   });

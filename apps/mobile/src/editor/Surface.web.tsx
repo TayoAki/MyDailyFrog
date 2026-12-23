@@ -2,8 +2,8 @@ import { clamp, linePath, outlinePath, PAGE_H, PAGE_W, templatePrims, type PageE
 import { memo, useEffect, useMemo, useRef } from 'react';
 import { flushSync } from 'react-dom';
 import Animated, { useAnimatedStyle } from 'react-native-reanimated';
-import { primsOf } from '@/draw/PageThumb';
 import { Prims, type ImageSource } from '@/draw/Prims';
+import { primsOf } from '@/draw/primsOf';
 import { preparePicture } from '@/lib/pictures.web';
 import { complain } from '@/ui/overlay';
 import type { Camera } from './camera';

@@ -1,6 +1,6 @@
 import { groupTransform, type Prim } from '@frog/core';
 import { memo } from 'react';
-import { family } from '@/lib/fonts';
+import { family } from '@/lib/family';
 import { Ellipse, G, imageHref, multiply, Path, Rect, SvgImage, SvgText } from '@/ui/tags';
 
 export type ImageSource = (id: string) => string | null;

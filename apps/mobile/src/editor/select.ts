@@ -1,4 +1,4 @@
-import { contains, fitSticky, fitText, PAGE_W, rotatedBounds, round1, scaleElement, selectionBounds, type Box, type PageElement, type Point, type ShapeElement, type ShapeKind, type TextElement } from '@frog/core';
+import { contains, fitSticky, fitText, PAGE_H, PAGE_W, rotatedBounds, round1, scaleElement, selectionBounds, type Box, type PageElement, type Point, type ShapeElement, type ShapeKind, type TextElement } from '@frog/core';
 
 export type Handle = 'nw' | 'ne' | 'se' | 'sw' | 'e' | 'w' | 'start' | 'end';
 
@@ -6,10 +6,13 @@ export interface HandleAt extends Point {
   id: Handle;
 }
 
+/** How far the outline of a selection keeps from it, in screen units. */
+export const OUTLINE = 6;
+
 const isLine = (el: PageElement): el is ShapeElement => el.type === 'shape' && (el.shape === 'line' || el.shape === 'arrow');
 
-/** Where a selection can be taken hold of. Lines are changed by their ends. */
-export function handlesOf(elements: PageElement[]): HandleAt[] {
+/** Where a selection can be taken hold of, `pad` away from it. Lines are changed by their ends. */
+export function handlesOf(elements: PageElement[], pad = 0): HandleAt[] {
   const only = elements.length === 1 ? elements[0]! : null;
   if (only && isLine(only) && !only.rot) {
     const x = [only.x, only.x + only.w];
@@ -23,24 +26,25 @@ export function handlesOf(elements: PageElement[]): HandleAt[] {
   }
   const box = selectionBounds(elements);
   if (!box) return [];
+  const [left, top, right, bottom] = [box.x - pad, box.y - pad, box.x + box.w + pad, box.y + box.h + pad];
   const corners: HandleAt[] = [
-    { id: 'nw', x: box.x, y: box.y },
-    { id: 'ne', x: box.x + box.w, y: box.y },
-    { id: 'se', x: box.x + box.w, y: box.y + box.h },
-    { id: 'sw', x: box.x, y: box.y + box.h },
+    { id: 'nw', x: left, y: top },
+    { id: 'ne', x: right, y: top },
+    { id: 'se', x: right, y: bottom },
+    { id: 'sw', x: left, y: bottom },
   ];
   if (only?.type !== 'text') return corners;
-  return [...corners, { id: 'e', x: box.x + box.w, y: box.y + box.h / 2 }, { id: 'w', x: box.x, y: box.y + box.h / 2 }];
+  return [...corners, { id: 'e', x: right, y: box.y + box.h / 2 }, { id: 'w', x: left, y: box.y + box.h / 2 }];
 }
 
-/** The handle under a press. `reach` is in page units. */
-export function handleAt(elements: PageElement[], p: Point, reach: number): Handle | null {
+/** The handle under a press. `reach` and `pad` are in page units. */
+export function handleAt(elements: PageElement[], p: Point, reach: number, pad = 0): Handle | null {
   const box = selectionBounds(elements);
   if (!box) return null;
   const lineEnds = elements.length === 1 && isLine(elements[0]!);
   let best: Handle | null = null;
   let nearest = Infinity;
-  for (const h of handlesOf(elements)) {
+  for (const h of handlesOf(elements, pad)) {
     // Inside a small selection the handles must leave room to drag it.
     const limit = contains(box, p) && !lineEnds ? Math.min(reach, Math.max(box.w, box.h) * 0.22) : reach;
     const d = Math.hypot(p.x - h.x, p.y - h.y);
@@ -117,12 +121,19 @@ export function spanned(shape: ShapeKind, a: Point, b: Point, even: boolean, rev
   };
 }
 
-/** Fits the box to its words. The side they are aligned to stays where it is. */
+/** How wide a box may grow with its words before its lines break. */
+export const widest = (el: TextElement): number => Math.max(160, PAGE_W - el.x - 24);
+
+/** Fits the box to its words. The side they are aligned to stays where it is, and the last line stays on the paper. */
 export function refit(el: TextElement): TextElement {
-  const next = fitText(el, Math.max(160, PAGE_W - el.x - 24));
+  const next = fitText(el, widest(el));
+  if (el.y + el.h <= PAGE_H && next.y + next.h > PAGE_H) next.y = Math.max(0, PAGE_H - next.h);
   const grown = next.w - el.w;
-  if (!grown || !el.align || el.align === 'left') return next;
-  return { ...next, x: round1(el.x - (el.align === 'center' ? grown / 2 : grown)) };
+  if (grown && el.align && el.align !== 'left') next.x = round1(el.x - (el.align === 'center' ? grown / 2 : grown));
+  return next;
 }
+
+/** The nearest place where all of the box is on the paper. */
+export const onPaper = (box: Box): Box => ({ ...box, x: Math.max(0, Math.min(PAGE_W - box.w, box.x)), y: Math.max(0, Math.min(PAGE_H - box.h, box.y)) });
 
 export const boxOf = (el: PageElement): Box => rotatedBounds(el, el.rot);

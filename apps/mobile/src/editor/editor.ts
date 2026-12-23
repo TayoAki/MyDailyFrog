@@ -1,5 +1,6 @@
 import {
   byOrder,
+  caretBox,
   contains,
   cutStroke,
   elementBounds,
@@ -11,7 +12,6 @@ import {
   moveElement,
   newId,
   packStroke,
-  PAGE_H,
   PAGE_W,
   pageText,
   pick,
@@ -28,7 +28,7 @@ import {
 } from '@frog/core';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Notebook } from '@/data/notebook';
-import { handleAt, refit, resize, spanned, type Handle } from './select';
+import { handleAt, onPaper, OUTLINE, refit, resize, spanned, type Handle } from './select';
 import { currentColor, setTools, useTools, type Tool } from './tools';
 
 export type Panel = 'pip' | 'voice';
@@ -101,6 +101,8 @@ export class Editor {
   /** Opens the address of a source. */
   openLink: (url: string) => void = () => {};
 
+  /** Before which letter the cursor stands. Set by the open text box. */
+  caret = 0;
   private press: Press | null = null;
 
   constructor(
@@ -231,7 +233,7 @@ export class Editor {
     const selected = this.selected();
     const box = selectionBounds(selected);
     if (box) {
-      const handle = handleAt(selected, t, this.grip(t));
+      const handle = handleAt(selected, t, this.grip(t), OUTLINE / this.scale());
       if (handle) {
         const at = corner(box, handle);
         this.press = { kind: 'resize', handle, from: box, grab: handle === 'start' || handle === 'end' ? { x: 0, y: 0 } : { x: at.x - t.x, y: at.y - t.y }, start: selected, changed: false };
@@ -411,7 +413,7 @@ export class Editor {
     if (tool !== 'select') return tool === 'text' ? 'text' : tool === 'eraser' ? ERASER_CURSOR : 'crosshair';
     const selected = this.selected();
     const box = selectionBounds(selected);
-    const handle = handleAt(selected, p, this.grip({ kind: 'mouse' }));
+    const handle = handleAt(selected, p, this.grip({ kind: 'mouse' }), OUTLINE / this.scale());
     if (handle === 'start' || handle === 'end') return 'move';
     if (handle === 'e' || handle === 'w') return 'ew-resize';
     if (handle) return handle === 'nw' || handle === 'se' ? 'nwse-resize' : 'nesw-resize';
@@ -463,15 +465,14 @@ export class Editor {
   private defaultShape(at: Point): ShapeElement {
     const { shape } = useTools.getState();
     const [w, h] = shape === 'line' || shape === 'arrow' ? [180, 0] : shape === 'star' || shape === 'diamond' ? [140, 140] : [180, 130];
-    return this.newShape({ x: at.x - w / 2, y: at.y - h / 2 }, { x: at.x + w / 2, y: at.y + h / 2 }, false);
+    const { x, y } = onPaper({ x: at.x - w / 2, y: at.y - h / 2, w, h });
+    return this.newShape({ x, y }, { x: x + w, y: y + h }, false);
   }
 
   private place(tool: 'text' | 'sticky', from: Point, to: Point): void {
     const slack = this.slack({ kind: 'mouse' });
     if (tool === 'sticky') {
-      const w = 240;
-      const h = 170;
-      const el: StickyElement = { ...this.base({ x: from.x - w / 2, y: from.y - 40, w, h }), type: 'sticky', text: '', color: currentColor('sticky'), size: 26 };
+      const el: StickyElement = { ...this.base(onPaper({ x: from.x - 120, y: from.y - 40, w: 240, h: 170 })), type: 'sticky', text: '', color: currentColor('sticky'), size: 26 };
       this.add([el]);
       this.write(el);
       return;
@@ -483,10 +484,12 @@ export class Editor {
       return;
     }
     const { font, size, bold } = useTools.getState().text;
+    // A tap makes a box that grows with its words, a drag sets its width.
     const wide = Math.abs(to.x - from.x) * this.scale() > 40;
-    const x = Math.min(from.x, to.x);
+    const x = Math.max(0, wide ? Math.min(from.x, to.x) : Math.min(PAGE_W - 184, from.x));
+    const y = Math.max(0, from.y - lineHeight(font, size) / 2);
     const el = refit({
-      ...this.base({ x: wide ? x : from.x, y: from.y - lineHeight(font, size) / 2, w: wide ? Math.max(60, Math.abs(to.x - from.x)) : size, h: 0 }),
+      ...this.base({ x, y, w: wide ? Math.max(60, Math.abs(to.x - from.x)) : size, h: 0 }),
       type: 'text',
       text: '',
       font,
@@ -504,8 +507,15 @@ export class Editor {
 
   write(el: Writable): void {
     if (!this.notebook.canEdit) return;
+    this.caret = el.text.length;
     this.set({ editing: el, busy: false });
     this.reveal(el);
+  }
+
+  /** Keeps the place where someone types in sight. */
+  follow(): void {
+    const { editing } = this.state;
+    if (editing) this.reveal(caretBox(editing, this.caret));
   }
 
   /** The words of the open box changed. */
@@ -513,7 +523,9 @@ export class Editor {
     const { editing } = this.state;
     if (!editing) return;
     const next = editing.type === 'text' ? refit({ ...editing, text }) : fitSticky({ ...editing, text });
+    this.caret += text.length - editing.text.length;
     this.set({ editing: next });
+    this.follow();
     const known = this.elements.some((el) => el.id === next.id);
     if (text || known) this.notebook.edit({ elements: [next], key: `type:${next.id}` });
   }
@@ -690,10 +702,8 @@ export class Editor {
     const k = Math.min(1, 500 / picture.width, 640 / picture.height);
     const w = Math.max(24, picture.width * k);
     const h = Math.max(24, picture.height * k);
-    const x = Math.max(0, Math.min(PAGE_W - w, at.x - w / 2));
-    const y = Math.max(0, Math.min(PAGE_H - h, at.y - h / 2));
     this.finish();
-    this.add([{ ...this.base({ x, y, w, h }), type: 'image', src, alt: picture.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 200) || undefined }]);
+    this.add([{ ...this.base(onPaper({ x: at.x - w / 2, y: at.y - h / 2, w, h })), type: 'image', src, alt: picture.name.replace(/\.[a-z0-9]+$/i, '').slice(0, 200) || undefined }]);
   }
 
   // Undo
