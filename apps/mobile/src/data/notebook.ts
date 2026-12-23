@@ -1,8 +1,8 @@
 import { byOrder, type Changes, type Cover, type Id, type NewNotebook, type NotebookSummary, type Op, type Page, type PageElement } from '@frog/core';
 import { createStore } from 'zustand/vanilla';
-import { dropFiles, keepFile, readFile } from '@/data/files';
+import { fetchFiles, keepFile, readFile, sentFile } from '@/data/files';
 import { drop, keys, load, save } from '@/lib/kv';
-import { api, ApiError, type Remote } from './api';
+import { api, ApiError, fileUrl, type Remote } from './api';
 
 /**
  * A notebook on this device. Every edit is applied and stored here first and sent to
@@ -32,7 +32,12 @@ interface Meta {
   create: NewNotebook | null;
   /** Set for somebody who only has a link to it. */
   link?: string | null;
+  /** Files of the pictures on its pages. */
+  pictures: Id[];
 }
+
+const picturesIn = (elements: Record<Id, PageElement[]>): Id[] =>
+  Object.values(elements).flatMap((list) => list.flatMap((el) => (el.type === 'image' ? [el.src] : [])));
 
 /** `at` says when, and tells apart an edit that was sent from one made in the meantime. */
 interface Mark {
@@ -92,6 +97,8 @@ export class Notebook {
   private create: NewNotebook | null = null;
   private dirty = new Map<string, Mark>();
   private files: PendingFile[] = [];
+  /** Some pictures may not be on this device yet. */
+  private newPictures = true;
   private done: Step[] = [];
   private undone: Step[] = [];
 
@@ -184,6 +191,8 @@ export class Notebook {
   }
 
   private touchDisk(): void {
+    // Somebody may have signed out while an answer was on its way. Nothing is stored after that.
+    if (this.closed) return;
     this.diskTimer ??= setTimeout(() => void this.writeDisk(), 300);
   }
 
@@ -196,7 +205,7 @@ export class Notebook {
     const s = this.state;
     if (!s.summary || !(meta || dirty || files || pages.size)) return this.diskWork;
     const out: Record<string, unknown> = {};
-    if (meta || pages.size) out[`${this.key}meta`] = { rev: this.rev, summary: s.summary, pages: s.pages, create: this.create, link: this.remote.link } satisfies Meta;
+    if (meta || pages.size) out[`${this.key}meta`] = { rev: this.rev, summary: s.summary, pages: s.pages, create: this.create, link: this.remote.link, pictures: picturesIn(s.elements) } satisfies Meta;
     if (dirty) out[`${this.key}dirty`] = [...this.dirty];
     if (files) out[`${this.key}files`] = this.files;
     const kept = new Set(s.pages.map((p) => p.id));
@@ -408,7 +417,7 @@ export class Notebook {
       }
       // Edits made while this runs wait for the next round, so drawing does not cause a stream of requests.
       let more = true;
-      while (more) {
+      while (more && !this.closed) {
         await this.sendFiles();
         const { ops, sent } = this.nextOps();
         more = this.dirty.size > sent.size;
@@ -435,9 +444,17 @@ export class Notebook {
       this.failures = 0;
       if (this.canEdit) this.lostRights = false;
       this.store.setState({ saving: this.unsent ? 'saving' : 'saved', problem: this.lostRights ? this.state.problem : null, status: 'ready' });
+      this.fetchPictures();
     } catch (error) {
       this.fail(error);
     }
+  }
+
+  /** Pages that nobody has looked at yet need their pictures too when there is no connection. */
+  private fetchPictures(): void {
+    if (!this.newPictures) return;
+    this.newPictures = false;
+    void fetchFiles(picturesIn(this.state.elements), (id) => fileUrl(this.remote, id));
   }
 
   private async sendFiles(): Promise<void> {
@@ -448,7 +465,7 @@ export class Notebook {
       this.files = this.files.filter((f) => f !== file);
       this.touched.files = true;
       this.touchDisk();
-      await dropFiles([file.id]);
+      await sentFile(file.id);
     }
   }
 
@@ -496,6 +513,7 @@ export class Notebook {
     const incoming = new Map<Id, PageElement[]>();
     for (const el of changes.elements) {
       if (keep(`e:${el.id}`)) continue;
+      if (el.type === 'image') this.newPictures = true;
       if (!incoming.has(el.pageId)) incoming.set(el.pageId, []);
       incoming.get(el.pageId)!.push(el);
     }
@@ -589,6 +607,9 @@ export async function unsentNotebooks(): Promise<{ id: Id; link: string | null }
   }
   return out;
 }
+
+/** What this device has of a notebook, or null. */
+export const stored = (id: Id): Promise<{ rev: number; pictures: Id[] } | null> => load<Meta>(`nb/${id}/meta`);
 
 export async function forgetNotebook(id: Id): Promise<void> {
   await drop(await keys(`nb/${id}/`));

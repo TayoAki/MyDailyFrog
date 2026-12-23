@@ -2,7 +2,7 @@ import type { Account, ServerConfig } from '@frog/core';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import { create } from 'zustand';
-import { dropSpeech } from '@/data/files';
+import { dropFiles, dropSpeech } from '@/data/files';
 import { drop, keys, load, save } from '@/lib/kv';
 import { getSecret, setSecret } from '@/lib/secret';
 import { api, ApiError, whenSignedOut, type Remote } from './api';
@@ -96,7 +96,7 @@ export async function signIn(token: string, user: Account): Promise<void> {
 
 async function forget(): Promise<void> {
   await drop([...(await keys('nb/')), ...(await keys('shelf/')), 'session/user']);
-  await dropSpeech().catch(() => {});
+  await Promise.all([dropFiles(), dropSpeech()]).catch(() => {});
   await setSecret('frog.own', null);
 }
 

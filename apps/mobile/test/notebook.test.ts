@@ -3,7 +3,8 @@ import { after, before, describe, it } from 'node:test';
 import { newId, type Page, type PageElement, type TextElement } from '@frog/core';
 import { boot, page, PNG, words, type Harness } from '../../server/test/helpers';
 import { api, ApiError, type Remote } from '../src/data/api';
-import { Notebook, unsentNotebooks } from '../src/data/notebook';
+import { Notebook, stored, unsentNotebooks } from '../src/data/notebook';
+import * as files from './fakes/files';
 import * as kv from './fakes/kv';
 
 let h: Harness;
@@ -176,6 +177,40 @@ describe('without a connection', () => {
     const b = await device(input.id);
     assert.equal(b.state.elements[p.id]![0]!.type, 'image');
     assert.equal((await fetch(`${h.url}/files/${picture}`)).status, 200);
+  });
+
+  it('has the pictures too, on the device they were added on and on others', async () => {
+    const { id, page: p } = await fresh();
+    kv.use('camera phone');
+    const n = await device(id);
+    const picture = newId();
+    await n.addFile(picture, new Uint8Array(PNG), 'image/png');
+    n.edit({ elements: [{ id: newId(), pageId: p.id, type: 'image', src: picture, x: 0, y: 0, w: 9, h: 9, z: 1, updatedAt: 0 }] });
+    await n.sync();
+    assert.ok(files.localUri(picture), 'still here after it was sent');
+
+    kv.use('tablet');
+    await files.dropFiles();
+    await device(id);
+    // Nobody has looked at the page yet.
+    for (let i = 0; i < 100 && !files.localUri(picture); i++) await new Promise((r) => setTimeout(r, 10));
+    assert.deepEqual(await files.readFile(picture), new Uint8Array(PNG));
+  });
+
+  it('leaves nothing behind when somebody signs out before an answer is here', async () => {
+    const { id, page: p } = await fresh();
+    kv.use('borrowed phone');
+    const n = await device(id);
+    const other = await device(id);
+    other.edit({ elements: [words(p.id, 'private')] });
+    await other.sync();
+    await other.close();
+    const answer = n.sync();
+    await n.close();
+    await kv.drop(await kv.keys(`nb/${id}/`));
+    await answer;
+    await new Promise((r) => setTimeout(r, 400));
+    assert.deepEqual(await kv.keys(`nb/${id}/`), []);
   });
 
   it('says so when a notebook has never been on this device', async () => {

@@ -24,9 +24,16 @@ export const localUri = (id: string): string | null => known.get(id) ?? null;
 
 export const readFile = (id: string): Promise<Uint8Array<ArrayBuffer> | null> => load<Uint8Array<ArrayBuffer>>(key(id));
 
-export async function dropFiles(ids: string[]): Promise<void> {
-  // The object URL stays valid until the page is closed, so a picture on screen does not vanish.
-  await drop(ids.map(key));
+/** The server has the picture now. Its object URL stays valid until the page is closed, so it does not vanish from the screen. */
+export const sentFile = (id: string): Promise<void> => drop([key(id)]);
+
+/** Browsers keep what they have fetched by themselves. */
+export async function fetchFiles(_ids: string[], _url: (id: string) => string): Promise<void> {}
+
+/** Removes every picture from this device. */
+export async function dropFiles(): Promise<void> {
+  known.clear();
+  await drop(await keys('files/'));
 }
 
 export async function bytesOf(uri: string): Promise<Uint8Array<ArrayBuffer>> {

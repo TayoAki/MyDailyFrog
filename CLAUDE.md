@@ -39,6 +39,10 @@ only *what* changed and always sends the latest version; per page and element th
 raises the notebook's `rev` with every change and sends it over the socket (`LiveEvent` in `core/src/api.ts`); devices
 then pull `changes?since=rev`. A change of rights does not raise `rev`, it has its own event (`access`).
 
+Pictures are files with an id of their own. `data/files.ts` keeps those that were not sent yet, and copies of the others.
+Phones also fetch recent notebooks before somebody opens them (`fetchAhead` in `data/library.ts`). After signing out,
+nothing of that may be stored anymore.
+
 **Two places for notebooks.** `cloud` is the server somebody signs in to, `own` is a server they connected with an
 access token. Code that talks to a server gets a `Remote` for the place of the notebook. Never assume `cloud`.
 
@@ -56,6 +60,16 @@ it. Scheduled tasks are the exception: they write a new page.
   `npx expo install --fix` in `apps/mobile`, not one by one.
 - Reanimated only follows shared values that a worklet captures by name. Write `const { tx } = camera` first, not
   `camera.tx.value` inside.
+- On phones, a shared value that was just written cannot be read back in the same moment, `camera.stage.value` for example.
+  In a browser it can, so the browser tests do not notice. Keep a copy for JavaScript, like `camera.room`.
+- In react-native-svg every shape is a native view of its own, so a page of handwriting would be a thousand of them.
+  `Prims` joins neighbors that look the same (`joinPaths` in core). Draw many small things in one color, one after another.
+- `entering` of Reanimated hides a view until its animation runs, and on Android the view can stay hidden. Things come up
+  with CSS animations (`animationName`, see `ui/Overlays.tsx`).
+- Nothing makes room for the on-screen keyboard by itself. Whatever has a text field and reaches the lower edge of the
+  window uses `useCovered` (`lib/keyboard.ts`).
+- On Android, a text field that takes the place of another one loses the keyboard: it closes for the old field after it
+  opened for the new one. Keep one field and change what it asks for, as in `shelf/SignIn.tsx`.
 - `TextInput` in the browser stops key events from bubbling. Listeners on the document use the capture phase
   (`useKeys` in `lib/hooks.ts`).
 - Any scrolling in a browser closes the keyboard with `keyboardDismissMode="on-drag"`. Use `DISMISS_KEYBOARD`.

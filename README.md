@@ -9,7 +9,8 @@ can go straight onto the page.
 
 It comes in two parts:
 
-- **The app** (`apps/mobile`): React Native with Expo. One code base for iOS, Android and the browser.
+- **The app** (`apps/mobile`): React Native with Expo. One code base for iOS, Android and the browser. Phones and tablets
+  keep recent notebooks, so you can read and write without a connection.
 - **The server** (`apps/server`): Node with SQLite. Keeps accounts and notebooks, keeps everybody in step while they
   write together, talks to the AI services, and serves the browser version of the app.
 

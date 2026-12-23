@@ -3,11 +3,12 @@ import NetInfo from '@react-native-community/netinfo';
 import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 import { load, save } from '@/lib/kv';
-import { api, ApiError, type Remote } from './api';
+import { freeConnection } from '@/lib/network';
+import { api, ApiError, fileUrl, type Remote } from './api';
 import { loadPlaces } from '@/editor/places';
-import { openFiles } from './files';
+import { fetchFiles, openFiles } from './files';
 import { Live } from './live';
-import { forgetNotebook, Notebook, unsentNotebooks } from './notebook';
+import { forgetNotebook, Notebook, stored, unsentNotebooks } from './notebook';
 import { onSession, remote, setOwn, useSession, type OwnServer, type Place } from './session';
 
 export interface ShelfItem extends NotebookSummary {
@@ -15,6 +16,8 @@ export interface ShelfItem extends NotebookSummary {
 }
 
 interface Library {
+  /** What this device remembers of the shelf has been read. */
+  opened: boolean;
   items: ShelfItem[];
   /** False until there is something to show, from this device or from the server. */
   loaded: boolean;
@@ -24,7 +27,7 @@ interface Library {
   notifications: Notification[];
 }
 
-const NOTHING: Library = { items: [], loaded: false, offline: false, ownProblem: null, notifications: [] };
+const NOTHING: Library = { opened: false, items: [], loaded: false, offline: false, ownProblem: null, notifications: [] };
 export const useLibrary = create<Library>(() => NOTHING);
 const { getState: get, setState: set } = useLibrary;
 
@@ -123,6 +126,42 @@ async function pull(): Promise<void> {
   const own = answers[1];
   set({ loaded: true, offline: answers[0] instanceof ApiError && answers[0].offline, ownProblem: own instanceof Error ? own.message : null });
   setItems(items);
+  for (const place of places) {
+    const covers = items.flatMap((n) => (n.place === place && n.cover.image ? [n.cover.image] : []));
+    void fetchFiles(covers, (id) => fileUrl(remote(place), id));
+  }
+  void fetchAhead();
+}
+
+/** How many notebooks a phone keeps up to date by itself. Others are kept once somebody opened them. */
+const AHEAD = 30;
+let ahead: Promise<void> | null = null;
+
+/** Fetches what is new in the notebooks somebody used last, so that they also open without a connection. */
+function fetchAhead(): Promise<void> {
+  // Without a connection a browser cannot open the app, so there it would be of no use.
+  if (Platform.OS === 'web') return Promise.resolve();
+  return (ahead ??= (async () => {
+    const { token } = useSession.getState();
+    if (!(await freeConnection())) return;
+    const last = get().items.filter((n) => !n.trashedAt && n.rev > 0).sort((a, b) => b.updatedAt - a.updatedAt);
+    for (const { id, rev, place } of last.slice(0, AHEAD)) {
+      if (useSession.getState().token !== token) return;
+      if (open.has(id)) continue;
+      const here = await stored(id);
+      if (here && here.rev >= rev) {
+        // Its pictures may be missing, for example because it was opened on mobile data.
+        await fetchFiles(here.pictures, (file) => fileUrl(remote(place), file));
+        continue;
+      }
+      const notebook = acquire(id);
+      await open.get(id)!.opening;
+      if ((notebook.state.summary?.rev ?? 0) < rev) await notebook.sync();
+      const { saving } = notebook.state;
+      release(id);
+      if (saving === 'offline') return;
+    }
+  })().finally(() => (ahead = null)));
 }
 
 async function refreshNotifications(): Promise<void> {
@@ -222,8 +261,8 @@ export async function startLibrary(): Promise<void> {
 }
 
 async function enter(): Promise<void> {
-  const items = await load<ShelfItem[]>('shelf/items');
-  if (items && !get().loaded) set({ items, loaded: true });
+  const items = await load<ShelfItem[]>('shelf/items').catch(() => null);
+  set(items && !get().loaded ? { items, loaded: true, opened: true } : { opened: true });
   connect('cloud');
   if (useSession.getState().own) connect('own');
   void refreshShelf();
