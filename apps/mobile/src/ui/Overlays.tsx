@@ -119,6 +119,12 @@ function MenuLayer({ layer, top }: { layer: Layer; top: boolean }) {
   // It stays on the side where it was, also when there is less in it later.
   const fit = (w: number, h: number) => setSize((s) => ({ w, h: Math.max(h, s?.h ?? 0) }));
   useFocusTrap(box, top, 'menu');
+  const [before] = useState(width);
+  useEffect(() => {
+    // Somebody turned the phone, and what the menu points at is somewhere else now. The height does not count: in the
+    // browser of a phone it also changes with the on-screen keyboard.
+    if (width !== before) closeLayer(layer.id);
+  }, [width, before, layer.id]);
   const a = layer.anchor!;
   const edge = 10;
   const room = { below: height - (covered || insets.bottom) - edge - (a.y + a.h + 6), above: a.y - 6 - insets.top - edge };

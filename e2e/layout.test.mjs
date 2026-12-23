@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { APP, scenario } from './helpers.mjs';
+import { APP, PHONE, scenario } from './helpers.mjs';
 
 /** Runs in the browser. Finds words that are cut off or outside of the window, in whatever lies on top. */
 function misfits() {
@@ -127,3 +127,20 @@ for (const [name, size] of SIZES)
     await button('Add to planner').waitFor();
     await fits('a plan by Pip');
   });
+
+scenario('a menu closes when the phone is turned, and opens again inside of the window', async (join) => {
+  const { page, button, item, signIn } = await join('ivy', PHONE);
+  await signIn();
+  await button('Options for Plant biology').click();
+  await item('Rename').waitFor();
+  // The on-screen keyboard only takes some of the height.
+  await page.setViewportSize({ width: PHONE.width, height: 600 });
+  await page.waitForTimeout(350);
+  assert.ok(await item('Rename').isVisible(), 'the menu is still open');
+  await page.setViewportSize({ width: PHONE.height, height: PHONE.width });
+  await item('Rename').waitFor({ state: 'hidden' });
+  await button('Options for Plant biology').click();
+  await item('Rename').waitFor();
+  const menu = await page.getByRole('menu').boundingBox();
+  assert.ok(menu.y >= 0 && menu.y + menu.height <= PHONE.width, `all of the menu can be seen, ${JSON.stringify(menu)}`);
+});
