@@ -1,0 +1,31 @@
+node_modules/
+
+# builds
+dist/
+.expo/
+web-build/
+expo-env.d.ts
+*.tsbuildinfo
+/apps/mobile/ios
+/apps/mobile/android
+/apps/mobile/public/canvaskit.wasm
+
+# server data (notebooks, uploads, database)
+/data/
+/apps/server/data/
+
+# secrets
+.env
+.env.local
+.env*.local
+*.jks
+*.p8
+*.p12
+*.key
+*.mobileprovision
+
+# logs and OS files
+npm-debug.*
+*.log
+.DS_Store
+/e2e/output/

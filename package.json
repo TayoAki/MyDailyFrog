@@ -1,0 +1,28 @@
+{
+  "name": "my-daily-frog",
+  "version": "1.0.0",
+  "private": true,
+  "description": "My Daily Frog: sketch, write and study with Pip. React Native app and server.",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "app": "npm run start -w @frog/mobile",
+    "server": "npm run dev -w @frog/server",
+    "demo": "npm run seed -w @frog/server",
+    "token": "npm run token -w @frog/server --",
+    "build": "npm run build:web -w @frog/mobile && npm run build -w @frog/server",
+    "start": "npm run start -w @frog/server",
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "test": "npm run test --workspaces --if-present",
+    "e2e": "node e2e/run.mjs"
+  },
+  "devDependencies": {
+    "typescript": "~6.0.3"
+  }
+}
