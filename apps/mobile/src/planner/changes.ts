@@ -1,4 +1,4 @@
-import { addDays, dayLabel, monthDay, type Day, type PlanEntry, type PlanItem } from '@frog/core';
+import { addDays, clockLabel, dayLabel, monthDay, type Day, type PlanEntry, type PlanItem } from '@frog/core';
 import type { ViewInstance } from 'react-native';
 import { moveItems, removePlan, skipDay } from '@/data/planner';
 import { openPlan } from '@/lib/open';
@@ -9,10 +9,18 @@ import { toast, type Box } from '@/ui/overlay';
 
 const undoable = (text: string, undo: () => void) => toast(text, { action: { label: 'Undo', run: undo } });
 
-/** Says where something new went, for when that is out of sight. */
+/** Says where something new went, for when that is out of sight. Several in a row take the place of each other. */
+const added = (text: string, show?: () => void) => toast(text, { topic: 'added', action: show && { label: 'Show', run: show } });
+
+/** For another day than the one on the screen. */
 export function tellWhere({ title, date }: PlanItem, today: Day, show: (day: Day) => void = openPlan): void {
-  if (date) toast(`“${title}” is planned for ${dayLabel(date, today).replace(/^T/, 't')}.`, { action: { label: 'Show', run: () => show(date) } });
-  else toast(`“${title}” is under Someday.`);
+  if (date) added(`“${title}” is planned for ${dayLabel(date, today).replace(/^T/, 't')}.`, () => show(date));
+  else added(`“${title}” is under Someday.`);
+}
+
+/** For further up or down on the same day. */
+export function tellListed({ title, frog, minute }: PlanItem, show: () => void): void {
+  added(`“${title}” is ${frog ? 'the frog of the day' : minute === null ? 'on your list' : `planned for ${clockLabel(minute)}`}.`, show);
 }
 
 export function moveTo(items: PlanItem[], day: Day | null, today: Day): void {

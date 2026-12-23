@@ -84,7 +84,7 @@ function script(body) {
     if (/^(?:hi|hello|thanks)/i.test(question)) return [[say('Tell me what is coming up, and I will make a plan for it.')], 'end_turn'];
     return planner(question, about);
   }
-  if (can('propose_plan') && /exam|deadline|when to study/i.test(question)) return planner(question, about);
+  if (can('propose_plan') && /exam|deadline|when to study|week of studying/i.test(question)) return planner(question, about);
   if (!can('propose_page')) {
     return [
       [

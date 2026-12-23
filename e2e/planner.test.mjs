@@ -310,6 +310,25 @@ scenario('the planner works on a phone', async (join) => {
   assert.equal(await max.page.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, 'nothing sticks out at the side');
 });
 
+scenario('what lands out of sight is announced, with a way to it', async (join) => {
+  const lou = await join('lou', { ...PHONE, ...WEDNESDAY });
+  const { page } = lou;
+  await openPlanner(lou);
+  await add(lou, 'Read chapter 8');
+  await box(lou, 'Read chapter 8').waitFor();
+  assert.equal(await lou.button('Show').count(), 0, 'nothing is said about what everybody can see');
+
+  await add(lou, 'Lecture 9am', 'Lunch 12pm', 'Seminar 2pm', 'Studio 4pm', 'Dinner 7pm', 'Water the cactus');
+  const message = page.getByText('“Water the cactus” is on your list.');
+  await message.waitFor();
+  assert.equal(await page.getByRole('button', { name: 'Show' }).count(), 1, 'one message at a time');
+  const [words, bar] = [await message.boundingBox(), await page.getByRole('tablist').boundingBox()];
+  assert.ok(words.y + words.height < bar.y, 'the tabs can still be used');
+  await lou.button('Show').tap();
+  const row = box(lou, 'Water the cactus');
+  await until(async () => (await row.boundingBox()).y < 600, 'the list to scroll there');
+});
+
 scenario('a reminder comes up in time, wherever somebody is in the app', async (join) => {
   const zoe = await join('zoe', WEDNESDAY);
   await openPlanner(zoe);

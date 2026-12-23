@@ -172,6 +172,7 @@ export function Screens({ children }: { children: ReactNode }) {
 export function Overlays() {
   const layers = useOverlays((s) => s.layers);
   const toasts = useOverlays((s) => s.toasts);
+  const foot = useOverlays((s) => s.feet.at(-1)?.height);
   const { width } = useLayout();
   const insets = useInsets();
   const covered = useCovered();
@@ -200,10 +201,10 @@ export function Overlays() {
   return (
     <>
       {layers.map((l) => (l.kind === 'dialog' ? <DialogLayer key={l.id} layer={l} top={l === top} /> : <MenuLayer key={l.id} layer={l} top={l === top} />))}
-      <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: (covered || insets.bottom) + 22, alignItems: 'center', gap: 10 }} aria-live="polite">
+      <View pointerEvents="box-none" style={{ position: 'absolute', left: 16, right: 16, bottom: covered ? covered + 22 : insets.bottom + (foot ? foot + 14 : 22), alignItems: 'center', gap: 10 }} aria-live="polite">
         {toasts.map((t) => (
           // On phones, long words would otherwise make it wider than the screen.
-          <Animated.View key={t.id} exiting={FadeOut.duration(140)} style={[{ maxWidth: Math.min(520, width - insets.left - insets.right - 32) }, still ? null : RISE]}>
+          <Animated.View key={t.key} exiting={FadeOut.duration(140)} style={[{ maxWidth: Math.min(520, width - insets.left - insets.right - 32) }, still ? null : RISE]}>
             <View
               role={t.tone === 'error' ? 'alert' : 'status'}
               style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.ink, borderRadius: 14, paddingLeft: 16, paddingRight: 8, minHeight: 48, boxShadow: '0 10px 30px rgba(16, 42, 32, 0.28)' }}>

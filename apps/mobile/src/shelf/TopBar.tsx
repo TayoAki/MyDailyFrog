@@ -4,6 +4,7 @@ import { View } from 'react-native';
 import { useInsets } from '@/lib/insets';
 import { useLayout } from '@/lib/layout';
 import { openPlan, openShelf } from '@/lib/open';
+import { useFoot } from '@/ui/foot';
 import { Icon } from '@/ui/Icon';
 import { Press } from '@/ui/Press';
 import { T } from '@/ui/Text';
@@ -52,6 +53,7 @@ export function TopBar({ at, alone, children }: { at: At; alone?: boolean; child
 export function BottomNav({ at }: { at: At }) {
   const { size } = useLayout();
   const insets = useInsets();
+  useFoot(size === 'wide' ? 0 : 57);
   if (size === 'wide') return null;
   return (
     <View role="tablist" style={{ flexDirection: 'row', justifyContent: 'center', gap: 8, backgroundColor: colors.white, borderTopWidth: 1, borderColor: '#e6ebe4', paddingBottom: insets.bottom, paddingHorizontal: 12 }}>

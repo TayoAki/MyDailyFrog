@@ -8,6 +8,7 @@ import { Icon, type IconName } from '@/ui/Icon';
 import { Press } from '@/ui/Press';
 import { T } from '@/ui/Text';
 import { openEntryMenu } from './entryMenu';
+import { useRow } from './rows';
 
 export const FADED = '#87968d';
 const HAIR = '#ebf0e8';
@@ -74,6 +75,7 @@ export interface EntryProps {
 /** Something to do, as a line in a list. */
 export function Entry({ entry, today, dated, timed, first, list }: EntryProps) {
   const { item, day, done } = entry;
+  const row = useRow(item.id);
   const more = useRef<ViewInstance>(null);
   const [over, setOver] = useState(false);
   const menu = () => openEntryMenu(more.current!, entry, today, { list });
@@ -82,7 +84,7 @@ export function Entry({ entry, today, dated, timed, first, list }: EntryProps) {
   const details = [dated && day ? dayLabel(day, today) : null, when].filter(Boolean).join(' · ');
   const signs = <Signs entry={entry} frog color={done ? '#a9b6ae' : '#82938a'} />;
   return (
-    <View onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)} style={{ flexDirection: 'row', alignItems: 'flex-start', paddingLeft: 16, paddingRight: 6, borderTopWidth: first ? 0 : 1, borderColor: HAIR, backgroundColor: over ? '#fafcf8' : 'transparent' }}>
+    <View ref={row} onPointerEnter={() => setOver(true)} onPointerLeave={() => setOver(false)} style={{ flexDirection: 'row', alignItems: 'flex-start', paddingLeft: 16, paddingRight: 6, borderTopWidth: first ? 0 : 1, borderColor: HAIR, backgroundColor: over ? '#fafcf8' : 'transparent' }}>
       {timed ? (
         <View style={{ width: 70, paddingTop: 13 }} aria-hidden>
           <T bold size={14} line={22} color={done ? FADED : colors.ink} numberOfLines={1}>

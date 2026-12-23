@@ -27,12 +27,15 @@ export interface Box {
 
 export interface Toast {
   id: number;
+  /** Stays the same when a message takes the place of another one, so that only the words change. */
+  key: number;
   text: string;
   tone: 'info' | 'error';
   action?: { label: string; run: () => void };
+  topic?: string;
 }
 
-export const useOverlays = create<{ layers: Layer[]; toasts: Toast[] }>(() => ({ layers: [], toasts: [] }));
+export const useOverlays = create<{ layers: Layer[]; toasts: Toast[]; /** The bars at the lower edge, see `foot.ts`. */ feet: { height: number }[] }>(() => ({ layers: [], toasts: [], feet: [] }));
 
 let last = 0;
 
@@ -83,10 +86,15 @@ export function openPopover(anchor: ViewInstance | Box, content: Layer['content'
   return () => closeLayer(id);
 }
 
-/** With `stay` it waits until somebody has seen it. */
-export function toast(text: string, options: { tone?: Toast['tone']; action?: Toast['action']; stay?: boolean } = {}): void {
+/** With `stay` it waits until somebody has seen it. It takes the place of an older one with the same `topic`. */
+export function toast(text: string, options: { tone?: Toast['tone']; action?: Toast['action']; topic?: string; stay?: boolean } = {}): void {
+  const { tone = 'info', action, topic } = options;
   const id = ++last;
-  useOverlays.setState((s) => ({ toasts: [...s.toasts.filter((t) => t.text !== text).slice(-2), { id, text, tone: options.tone ?? 'info', action: options.action }] }));
+  useOverlays.setState(({ toasts }) => {
+    const old = topic ? toasts.find((t) => t.topic === topic) : undefined;
+    const now: Toast = { id, key: old?.key ?? id, text, tone, action, topic };
+    return { toasts: old ? toasts.map((t) => (t === old ? now : t)) : [...toasts.filter((t) => t.text !== text).slice(-2), now] };
+  });
   if (!options.stay) setTimeout(() => hideToast(id), options.action || options.tone === 'error' ? 7000 : 4000);
 }
 

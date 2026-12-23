@@ -1,7 +1,7 @@
-import { addDays, addMonths, colors, dateLabel, DAY_NAMES, dayLabel, daysBetween, fallsOn, isDay, LONG_DAYS, LONG_MONTHS, longDay, monthDay, monthDays, planBetween, progress, weekDays, weekdayOf, weekLabel, weekStart, type Day, type DayPlan, type PlanItem } from '@frog/core';
+import { addDays, addMonths, colors, dateLabel, DAY_NAMES, dayLabel, daysBetween, fallsOn, isDay, LONG_DAYS, LONG_MONTHS, longDay, monthDay, monthDays, planBetween, progress, weekDays, weekdayOf, weekLabel, weekStart, type Day, type DayPlan, type Id, type PlanItem } from '@frog/core';
 import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { RefreshControl, ScrollView, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
+import { Keyboard, RefreshControl, ScrollView, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import { useLibrary } from '@/data/library';
 import { syncPlanner, usePlanner } from '@/data/planner';
 import { firstWeekday } from '@/lib/clock';
@@ -21,9 +21,10 @@ import { Press } from '@/ui/Press';
 import { Segments } from '@/ui/Segments';
 import { T } from '@/ui/Text';
 import { pickDay } from './Calendar';
-import { tellWhere } from './changes';
+import { tellListed, tellWhere } from './changes';
 import { DayView } from './DayView';
 import { MonthView } from './MonthView';
+import { findRow, placeOf } from './rows';
 import { useClock } from './today';
 import { WeekStrip } from './WeekStrip';
 import { WeekView } from './WeekView';
@@ -62,7 +63,7 @@ function sum(plan: DayPlan | undefined): string {
 }
 
 export function Planner({ view: asked, day: wanted }: { view?: string; day?: string }) {
-  const { width, size, compact } = useLayout();
+  const { width, height, size, compact } = useLayout();
   const insets = useInsets();
   const covered = useCovered();
   const now = useClock();
@@ -74,6 +75,7 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
   const [pip, setPip] = useState(false);
   const [pulling, setPulling] = useState(false);
   const list = useRef<ScrollViewInstance>(null);
+  const body = useRef<ViewInstance>(null);
   const quick = useRef<{ focus: () => void }>(null);
   const jump = useRef<ViewInstance>(null);
 
@@ -105,19 +107,37 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
   }, [view, day, first]);
   const plans = useMemo(() => planBetween(items.values(), from, to), [items, from, to]);
 
-  const added = useCallback(
-    (item: PlanItem) => {
-      const { date } = item;
-      const here = date && (view === 'day' ? fallsOn(item, day) : date >= from && date <= to);
-      if (!here) tellWhere(item, today, open);
-    },
-    [view, day, from, to, today, open],
-  );
-
   // Another day starts at the top.
   useEffect(() => list.current?.scrollTo({ y: 0, animated: false }), [view, day]);
-  // On a phone, the keyboard would cover the line somebody types in. There is room to scroll once the keyboard is there.
   const top = useRef({ body: 0, line: 0 });
+  /** The day that can be seen, and how far down. */
+  const seen = useRef<{ day: Day | null; bottom: number }>({ day: null, bottom: 0 });
+  seen.current = { day: focused && view === 'day' ? day : null, bottom: height - covered };
+  const bring = useCallback(async (id: Id) => {
+    Keyboard.dismiss();
+    const row = await findRow(id);
+    if (!row || !body.current) return;
+    const start = await placeOf(body.current);
+    list.current?.scrollTo({ y: Math.max(0, top.current.body + row.y - start.y - 120), animated: true });
+  }, []);
+  const latest = useRef<Id>(null);
+  const added = useCallback(
+    async (item: PlanItem) => {
+      const { id, date } = item;
+      latest.current = id;
+      const here = date && (view === 'day' ? fallsOn(item, day) : date >= from && date <= to);
+      if (!here) return tellWhere(item, today, open);
+      if (view !== 'day' || !list.current) return;
+      const [row, frame] = await Promise.all([findRow(id), placeOf(list.current)]);
+      const inSight = row && row.y >= frame.y && row.y + row.h <= Math.min(frame.y + frame.h, seen.current.bottom);
+      // Somebody who types fast has added the next one by now.
+      if (inSight || latest.current !== id) return;
+      tellListed(item, () => (seen.current.day === day ? void bring(id) : open(day)));
+    },
+    [view, day, from, to, today, open, bring],
+  );
+
+  // On a phone, the keyboard would cover the line somebody types in. There is room to scroll once the keyboard is there.
   const [typing, setTyping] = useState(false);
   const lift = compact && typing;
   const keyboard = covered > 0;
@@ -192,10 +212,10 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
   );
 
   const strip = <WeekStrip day={day} today={today} plans={plans} tight={tight} onDay={go} />;
-  const body = !loaded && !offline && !problem ? (
+  const content = !loaded && !offline && !problem ? (
     <Spinner label={opened ? 'Opening your planner…' : undefined} />
   ) : view === 'day' ? (
-    <View onLayout={(e) => (top.current.body = e.nativeEvent.layout.y)}>
+    <View ref={body} onLayout={(e) => (top.current.body = e.nativeEvent.layout.y)}>
       <DayView key={day} items={items} day={day} now={now} tight={tight} columns={columns} narrow={narrow} onAdded={added} quick={quick} strip={strip} onLine={(y) => (top.current.line = y)} onTyping={setTyping} />
     </View>
   ) : view === 'week' ? (
@@ -254,7 +274,7 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
                 </T>
               </View>
             ) : null}
-            {body}
+            {content}
           </ScrollView>
           {compact ? null : panel}
         </View>

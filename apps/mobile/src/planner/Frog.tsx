@@ -11,6 +11,7 @@ import { Press } from '@/ui/Press';
 import { T } from '@/ui/Text';
 import { entryLabel, Signs, Tick } from './Entry';
 import { openEntryMenu } from './entryMenu';
+import { useRow } from './rows';
 
 /** The one thing that matters most, with the frog it is named after. */
 export function Frog({ plan, day, today, others, tight }: { plan: DayPlan; day: Day; today: Day; /** What could become the frog. */ others: PlanEntry[]; tight: boolean }) {
@@ -32,6 +33,7 @@ function Named({ entry, today, tight }: { entry: PlanEntry; today: Day; tight: b
   const more = useRef<ViewInstance>(null);
   const [room, setRoom] = useState(0);
   const { item, done } = entry;
+  const row = useRow(item.id);
   const size = tight ? 21 : 27;
   // The letters get smaller before a long word breaks in the middle.
   const word = Math.max(...item.title.split(/\s+/).map((w) => measure(w, 'serif', size, 700))) + 1;
@@ -39,7 +41,7 @@ function Named({ entry, today, tight }: { entry: PlanEntry; today: Day; tight: b
   const menu = () => openEntryMenu(more.current!, entry, today, { align: 'start' });
   return (
     <>
-      <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: tight ? 12 : 15, marginTop: tight ? 7 : 9 }}>
+      <View ref={row} style={{ flexDirection: 'row', alignItems: 'flex-start', gap: tight ? 12 : 15, marginTop: tight ? 7 : 9 }}>
         <View style={{ paddingTop: tight ? 1 : 3 }}>
           <Tick entry={entry} today={today} size={tight ? 26 : 30} />
         </View>

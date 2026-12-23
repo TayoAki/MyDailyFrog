@@ -55,6 +55,7 @@ own time, so ticking on one device and moving on another do not undo each other.
 - What the planner shows is in its address only, such as `/plan?view=week&day=2026-12-24`. Without a day it is today,
   also after midnight.
 - `planWords.ts` reads "Essay draft Friday 3pm". It takes nothing it is not sure about: what is left is the title.
+- Whatever is added out of sight, on another day or further down, is announced with a way to it (`changes.ts`, `rows.ts`).
 - The page of a day is in the notebook "My days", which the server names once for each person. `planPaper.ts` writes the
   plan on it and only ever touches what it wrote itself.
 
@@ -95,6 +96,7 @@ as a card, and nothing is added until somebody says so. Scheduled tasks are the 
   (`useKeys` in `lib/hooks.ts`).
 - Any scrolling in a browser closes the keyboard with `keyboardDismissMode="on-drag"`. Use `DISMISS_KEYBOARD`.
 - Dialogs and menus are opened with `openDialog` / `openMenu` (`ui/overlay.ts`), never with React Native's `Modal`.
+- A bar at the lower edge of a screen calls `useFoot` (`ui/foot.ts`), so that messages (`toast`) stay above it.
 - Database changes: add an entry to `MIGRATIONS` in `apps/server/src/db.ts`, never edit an old one.
 - The server refuses with `new Refusal(status, 'What the person can do now.', 'code')`. The app shows that text as it is.
 - Server settings are read in `env.ts` only. Add new ones to `.env.example`.

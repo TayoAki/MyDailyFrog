@@ -2,6 +2,7 @@ import { colors, type ShapeKind } from '@frog/core';
 import { useRef } from 'react';
 import { Platform, ScrollView, View, type ViewInstance } from 'react-native';
 import { hasCamera, takePicture } from '@/lib/pictures';
+import { useFoot } from '@/ui/foot';
 import { Icon, type IconName } from '@/ui/Icon';
 import { openMenu } from '@/ui/Menu';
 import { complain, openPopover } from '@/ui/overlay';
@@ -248,6 +249,7 @@ function InkButton({ editor, up }: { editor: Editor; up?: boolean }) {
 export function BottomBar({ editor, width, inset }: { editor: Editor; width: number; inset: number }) {
   const node = useRef<ViewInstance>(null);
   useKeepFocus(node);
+  useFoot(59);
   const size = Math.max(32, Math.min(56, (width - 12 - 44) / 8));
   return (
     <View ref={node} role="toolbar" aria-label="Tools" style={{ backgroundColor: colors.white, borderTopWidth: 1, borderColor: '#dfe6dd', paddingBottom: inset }}>

@@ -6,6 +6,7 @@ import { Press } from '@/ui/Press';
 import { T } from '@/ui/Text';
 import { entryLabel, FADED, Signs, Tick } from './Entry';
 import { openEntryMenu } from './entryMenu';
+import { useRow } from './rows';
 import type { Now } from './today';
 
 const HOUR = 56;
@@ -17,6 +18,7 @@ const hourLabel = (hour: number): string => clockLabel((hour % 24) * 60).replace
 function Block({ box, today }: { box: TimeBox; today: Day }) {
   const { entry, from, to, columns } = box;
   const { item, done } = entry;
+  const row = useRow(item.id);
   const node = useRef<ViewInstance>(null);
   const height = ((to - from) / 60) * HOUR - 3;
   // Half an hour has room for one line.
@@ -24,7 +26,7 @@ function Block({ box, today }: { box: TimeBox; today: Day }) {
   const narrow = columns > 2;
   const look = item.frog ? { back: '#fbe3d3', edge: '#ec9465' } : item.check ? { back: colors.white, edge: '#8fb898' } : { back: colors.mint, edge: '#8fb898' };
   return (
-    <View style={{ flex: 1, flexDirection: 'row', borderRadius: 9, overflow: 'hidden', backgroundColor: look.back, borderWidth: 1, borderColor: item.check && !item.frog ? '#cfdccb' : look.back, opacity: done ? 0.72 : 1 }}>
+    <View ref={row} style={{ flex: 1, flexDirection: 'row', borderRadius: 9, overflow: 'hidden', backgroundColor: look.back, borderWidth: 1, borderColor: item.check && !item.frog ? '#cfdccb' : look.back, opacity: done ? 0.72 : 1 }}>
       <View style={{ width: 4, backgroundColor: look.edge }} />
       {item.check ? (
         <View style={{ paddingLeft: 7, paddingTop: flat ? (height - 20) / 2 : 6 }}>
