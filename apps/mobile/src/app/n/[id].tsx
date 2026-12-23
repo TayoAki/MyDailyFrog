@@ -1,11 +1,18 @@
 import { useLocalSearchParams } from 'expo-router';
-import { T } from '@/ui/Text';
+import { useNotebook } from '@/data/useNotebook';
+import { NotebookView } from '@/editor/NotebookView';
+import { SignedIn } from '@/ui/SignedIn';
+
+function Open({ id, page }: { id: string; page?: string }) {
+  const notebook = useNotebook(id);
+  return <NotebookView notebook={notebook} pageId={page} />;
+}
 
 export default function NotebookScreen() {
-  const { id, page } = useLocalSearchParams<{ id: string; page?: string }>();
+  const { id, page } = useLocalSearchParams<'/n/[id]', { page?: string }>();
   return (
-    <T>
-      {id} {page}
-    </T>
+    <SignedIn>
+      <Open key={id} id={id} page={page} />
+    </SignedIn>
   );
 }

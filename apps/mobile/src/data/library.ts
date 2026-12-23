@@ -4,6 +4,7 @@ import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
 import { load, save } from '@/lib/kv';
 import { api, ApiError, type Remote } from './api';
+import { loadPlaces } from '@/editor/places';
 import { openFiles } from './files';
 import { Live } from './live';
 import { forgetNotebook, Notebook, unsentNotebooks } from './notebook';
@@ -184,7 +185,7 @@ export function wake(): void {
 }
 
 export async function startLibrary(): Promise<void> {
-  await openFiles().catch(() => {});
+  await Promise.all([openFiles(), loadPlaces()]).catch(() => {});
   onSession((event) => {
     if (event === 'in') void enter();
     else {

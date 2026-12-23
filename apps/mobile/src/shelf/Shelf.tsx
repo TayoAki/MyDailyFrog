@@ -1,13 +1,10 @@
 import { colors, greeting, timeAgo, type SearchHit } from '@frog/core';
-import { router } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { FlatList, RefreshControl, View, type TextInputInstance, type ViewInstance } from 'react-native';
 import { api } from '@/data/api';
-import { readNotifications, refreshShelf, useLibrary, type ShelfItem } from '@/data/library';
+import { refreshShelf, useLibrary, type ShelfItem } from '@/data/library';
 import { remote, useSession } from '@/data/session';
 import { newNotebook } from '@/dialogs/NewNotebook';
-import { openSettings } from '@/dialogs/Settings';
-import { leaveAccount } from '@/dialogs/account';
 import { Cover } from '@/draw/Cover';
 import { imagesAt } from '@/draw/images';
 import { isMac, useKeys, useNow, useSettled } from '@/lib/hooks';
@@ -19,11 +16,10 @@ import { Button, IconButton, Spinner } from '@/ui/Button';
 import { Input } from '@/ui/Field';
 import { Icon } from '@/ui/Icon';
 import { openMenu } from '@/ui/Menu';
-import { openPopover } from '@/ui/overlay';
 import { Pip } from '@/ui/Pip';
 import { Press } from '@/ui/Press';
 import { T } from '@/ui/Text';
-import { News } from './News';
+import { openAccountMenu, useUnread } from './accountMenu';
 import { openNotebookMenu } from './notebookMenu';
 
 type Tab = 'all' | 'favorites' | 'trash';
@@ -165,7 +161,7 @@ export function Shelf() {
   const now = useNow();
   const user = useSession((s) => s.user);
   const own = useSession((s) => s.own);
-  const { items, loaded, offline, ownProblem, notifications } = useLibrary();
+  const { items, loaded, offline, ownProblem } = useLibrary();
   const [tab, setTab] = useState<Tab>('all');
   const [sort, setSort] = useState<Sort>('edited');
   const [query, setQuery] = useState('');
@@ -174,7 +170,7 @@ export function Shelf() {
   const [pulling, setPulling] = useState(false);
   const search = useRef<TextInputInstance>(null);
   const avatar = useRef<ViewInstance>(null);
-  const unread = notifications.filter((n) => !n.read).length;
+  const unread = useUnread();
   const q = query.trim();
   const settled = useSettled(q, 250);
 
@@ -240,28 +236,6 @@ export function Shelf() {
     />
   );
 
-  const openAccount = () =>
-    avatar.current &&
-    openMenu(
-      avatar.current,
-      [
-        { heading: user?.email ?? '' },
-        {
-          label: 'News from Pip',
-          icon: 'bell',
-          hint: unread ? `${unread} new` : undefined,
-          run: () => {
-            if (!avatar.current) return;
-            openPopover(avatar.current, (close) => <News close={close} />, { align: 'end', width: Math.min(360, width - 20), onClose: () => void readNotifications() });
-          },
-        },
-        { label: 'Settings', icon: 'settings', run: openSettings },
-        'divider',
-        { label: 'Sign out', icon: 'signOut', run: () => void leaveAccount() },
-      ],
-      { align: 'end', width: 250 },
-    );
-
   const header = (
     <View style={{ backgroundColor: colors.white, paddingTop: insets.top, borderBottomWidth: 1, borderColor: '#f0f1ea', zIndex: 1 }}>
       <View style={{ height: compact ? 64 : 83, flexDirection: 'row', alignItems: 'center', gap: compact ? 8 : 19, paddingLeft: compact ? 20 + insets.left : 66 * Math.min(1, width / 1440), paddingRight: compact ? 16 + insets.right : 72 * Math.min(1, width / 1440) }}>
@@ -280,7 +254,7 @@ export function Shelf() {
             ) : (
               <Button kind="primary" icon="plus" label="New notebook" onPress={newNotebook} style={{ minWidth: 187 }} />
             )}
-            <Press ref={avatar} tip={unread ? `Your account, ${unread} new messages` : 'Your account'} aria-haspopup="menu" onPress={openAccount} style={{ borderRadius: 24, marginLeft: compact ? 0 : 4 }}>
+            <Press ref={avatar} tip={unread ? `Your account, ${unread} new messages` : 'Your account'} aria-haspopup="menu" onPress={() => avatar.current && openAccountMenu(avatar.current)} style={{ borderRadius: 24, marginLeft: compact ? 0 : 4 }}>
               <Avatar name={user?.name || user?.email || '?'} size={compact ? 40 : 48} dot={unread > 0} />
             </Press>
           </>
@@ -358,5 +332,3 @@ export function Shelf() {
     </View>
   );
 }
-
-export const openShelf = (): void => router.dismissTo('/');

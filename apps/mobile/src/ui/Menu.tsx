@@ -31,6 +31,7 @@ function Row({ item, close }: { item: Exclude<MenuItem, 'divider' | { heading: s
           </T>
         ) : null}
       </View>
+      {item.line ? <View style={{ width: 58, height: Math.min(item.line, 24), borderRadius: 12, backgroundColor: colors.ink }} /> : null}
       {item.hint ? (
         <T size={13} color={colors.muted} selectable={false}>
           {item.hint}

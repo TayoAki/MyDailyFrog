@@ -41,8 +41,9 @@ function useFocusTrap(node: React.RefObject<ViewInstance | null>, top: boolean, 
         stops[next]!.focus();
       }
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    // Text fields keep their key events to themselves, so this listens on the way down to them.
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [node, top, kind]);
 }
 
@@ -153,8 +154,8 @@ export function Overlays() {
       e.preventDefault();
       close();
     };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
+    return () => document.removeEventListener('keydown', onKey, true);
   }, [top]);
 
   return (

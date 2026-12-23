@@ -57,7 +57,7 @@ export function openDialog(content: Layer['content'], onClose?: () => void): () 
 }
 
 export type MenuItem =
-  | { label: string; icon?: IconName; hint?: string; detail?: string; checked?: boolean; danger?: boolean; disabled?: boolean; run: () => void }
+  | { label: string; icon?: IconName; hint?: string; detail?: string; checked?: boolean; danger?: boolean; disabled?: boolean; /** Shows a pen line of this thickness. */ line?: number; run: () => void }
   | { heading: string }
   | 'divider';
 

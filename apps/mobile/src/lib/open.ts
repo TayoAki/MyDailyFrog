@@ -8,6 +8,8 @@ export function openPage(notebookId: Id, pageId?: Id | null): void {
   router.navigate({ pathname: '/n/[id]', params: pageId ? { id: notebookId, page: pageId } : { id: notebookId } });
 }
 
+export const openShelf = (): void => router.dismissTo('/');
+
 /** News that arrives while the app is open, with a way to get there. */
 export function showNews(): void {
   onNotification((note) => {

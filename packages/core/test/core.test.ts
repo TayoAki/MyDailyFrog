@@ -4,10 +4,13 @@ import {
   byPaintOrder,
   clock,
   contentColumn,
+  cutStroke,
+  type DraftBlock,
   elementBounds,
   elementPrims,
   eraserHits,
   escapeXml,
+  extendStroke,
   fitText,
   formatPath,
   freeSpace,
@@ -20,26 +23,25 @@ import {
   nextRun,
   outlinePath,
   packStroke,
-  pageText,
   PAGE_H,
   PAGE_W,
+  type PageElement,
+  pageText,
   parsePath,
   pathBounds,
   pick,
   primsToSvg,
   scaleElement,
   starterPages,
-  TEMPLATES,
+  type StrokeElement,
   templatePrims,
+  TEMPLATES,
+  type TextElement,
   textRuns,
   timeAgo,
+  type Timing,
   timingLabel,
   wrap,
-  type DraftBlock,
-  type PageElement,
-  type StrokeElement,
-  type TextElement,
-  type Timing,
 } from '../src/index';
 
 const base = { id: 'aaaaaa', pageId: 'p00000', z: 1, updatedAt: 0 };
@@ -123,6 +125,40 @@ describe('ink', () => {
     const line = stroke([0, 0, 100, 0], 50, 50);
     assert.ok(eraserHits(line, { x: 100, y: 0 }, { x: 100, y: 100 }, 8));
     assert.ok(!eraserHits(line, { x: 100, y: 80 }, { x: 100, y: 120 }, 8));
+  });
+});
+
+describe('cutting strokes', () => {
+  const line = (points: number[], more: object = {}) => ({ id: 's', pageId: 'p', z: 1, x: 100, y: 100, w: 100, h: 0, updatedAt: 1, type: 'stroke' as const, tool: 'pen' as const, color: '#174e39', width: 2, points, ...more });
+  let n = 0;
+  const id = () => `new${++n}`;
+  it('leaves an untouched stroke alone', () => assert.equal(cutStroke(line([0, 0, 100, 0]), { x: 150, y: 140 }, { x: 160, y: 140 }, 5, id), null));
+  it('cuts a line with only two samples in two', () => {
+    const parts = cutStroke(line([0, 0, 100, 0]), { x: 150, y: 80 }, { x: 150, y: 120 }, 5, id)!;
+    assert.equal(parts.length, 2);
+    assert.equal(parts[0]!.id, 's');
+    assert.notEqual(parts[1]!.id, 's');
+    const [left, right] = parts as [(typeof parts)[0], (typeof parts)[0]];
+    assert.ok(left.x === 100 && left.x + left.w > 138 && left.x + left.w < 146, `left part ends at ${left.x + left.w}`);
+    assert.ok(right.x > 154 && right.x < 162 && Math.abs(right.x + right.w - 200) < 0.2, `right part starts at ${right.x}`);
+    assert.ok(left.points.length <= 8, 'keeps few samples');
+  });
+  it('keeps pressure in step with the samples', () => {
+    const parts = cutStroke(line([0, 0, 0.2, 50, 0, 0.5, 100, 0, 0.8], { pressure: true }), { x: 125, y: 100 }, { x: 125, y: 101 }, 4, id)!;
+    assert.equal(parts.length, 2);
+    for (const p of parts) assert.equal(p.points.length % 3, 0);
+    assert.equal(parts[1]!.points.at(-1), 0.8);
+  });
+  it('leaves nothing of a dot', () => assert.deepEqual(cutStroke(line([0, 0]), { x: 101, y: 100 }, { x: 101, y: 100 }, 5, id), []));
+  it('smooths jitter and skips tiny moves while drawing', () => {
+    const points: number[] = [];
+    assert.ok(extendStroke(points, 2, 10, 10, 0, 1));
+    assert.ok(!extendStroke(points, 2, 10.4, 10.4, 0, 1));
+    assert.ok(extendStroke(points, 2, 20, 10, 0, 1));
+    assert.deepEqual(points, [10, 10, 16.5, 10]);
+    const pressed = [0, 0, 0.2];
+    assert.ok(extendStroke(pressed, 3, 0.1, 0, 0.9, 1));
+    assert.deepEqual(pressed, [0, 0, 0.9]);
   });
 });
 

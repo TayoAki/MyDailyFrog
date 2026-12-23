@@ -21,6 +21,17 @@ export function useSettled<T>(value: T, ms: number): T {
   return settled;
 }
 
+/** Names the tab of the browser while a screen is open. */
+export function useTitle(title: string): void {
+  useEffect(() => {
+    if (Platform.OS !== 'web') return;
+    document.title = title;
+    return () => {
+      document.title = 'My Daily Frog';
+    };
+  }, [title]);
+}
+
 export const isMac = Platform.OS === 'web' && /Mac|iP(hone|ad|od)/.test(navigator.platform);
 
 /** Keyboard shortcuts in a browser. The handler returns true when it used the key. */
@@ -37,7 +48,8 @@ export function useKeys(onKey: (e: KeyboardEvent, typing: boolean) => boolean | 
       const typing = Boolean(el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable));
       if (latest.current(e, typing)) e.preventDefault();
     };
-    document.addEventListener('keydown', listen);
-    return () => document.removeEventListener('keydown', listen);
+    // Text fields keep their key events to themselves, so this listens on the way down to them.
+    document.addEventListener('keydown', listen, true);
+    return () => document.removeEventListener('keydown', listen, true);
   }, [active]);
 }

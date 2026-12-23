@@ -177,6 +177,34 @@ export function outlinePath(points: number[], width: number): string {
   return sink.d;
 }
 
+/**
+ * Adds a sample to a stroke that is being drawn. Jitter is smoothed, and samples that hardly
+ * moved are left out, which keeps strokes small without changing how they look.
+ * Returns false when nothing changed.
+ */
+export function extendStroke(points: number[], stride: number, x: number, y: number, pressure: number, least: number): boolean {
+  'worklet';
+  const n = points.length;
+  if (!n) {
+    points.push(x, y);
+    if (stride === 3) points.push(pressure);
+    return true;
+  }
+  const px = points[n - stride]!;
+  const py = points[n - stride + 1]!;
+  const dx = x - px;
+  const dy = y - py;
+  if (dx * dx + dy * dy < least * least) {
+    // Pressing harder without moving still makes a thicker dot.
+    if (stride !== 3 || pressure <= points[n - 1]!) return false;
+    points[n - 1] = pressure;
+    return true;
+  }
+  points.push(px + dx * 0.65, py + dy * 0.65);
+  if (stride === 3) points.push(pressure);
+  return true;
+}
+
 export interface FinishedStroke {
   x: number;
   y: number;

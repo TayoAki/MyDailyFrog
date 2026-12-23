@@ -10,12 +10,12 @@ import {
   type Box,
   type Point,
 } from './geometry';
-import { linePath, outlinePath } from './ink';
+import { linePath, outlinePath, packStroke } from './ink';
 import { flattenPath, formatPath, parsePath, transformPath } from './path';
 import type { Prim } from './prims';
 import { layoutText, measure, textRuns } from './text';
 import { colors } from './theme';
-import type { Align, FontName, PageElement, ShapeElement, StickyElement, TextElement, Weight } from './types';
+import type { Align, FontName, PageElement, ShapeElement, StickyElement, StrokeElement, TextElement, Weight } from './types';
 
 export const STICKY_PAD = 22;
 
@@ -255,11 +255,10 @@ export function hitElement(el: PageElement, p: Point, slack = 6): boolean {
   }
 }
 
-/** The topmost element under a tap. */
+/** The topmost element under a tap. Marker ink is see-through, so what is under it comes first. */
 export function pick(elements: PageElement[], p: Point, slack = 6): PageElement | null {
-  const sorted = [...elements].sort(byPaintOrder);
-  for (let i = sorted.length - 1; i >= 0; i--) if (hitElement(sorted[i]!, p, slack)) return sorted[i]!;
-  return null;
+  const hits = elements.filter((el) => hitElement(el, p, slack)).sort(byPaintOrder);
+  return hits.findLast((el) => el.type !== 'stroke' || el.tool !== 'highlighter') ?? hits.at(-1) ?? null;
 }
 
 /** True when an eraser dragged from `a` to `b` touches this stroke. */
@@ -275,6 +274,57 @@ export function eraserHits(el: PageElement, a: Point, b: Point, radius: number):
     if (segmentDistance(a, b, strokePoint(el, i - 1, stride), strokePoint(el, i, stride)) <= reach) return true;
   }
   return false;
+}
+
+/**
+ * What is left of a stroke after an eraser went from `a` to `b`: null when it was not touched,
+ * otherwise the remaining pieces. The first piece keeps the id, `newId` names the others.
+ */
+export function cutStroke(el: StrokeElement, a: Point, b: Point, radius: number, newId: () => string): StrokeElement[] | null {
+  if (!eraserHits(el, a, b, radius)) return null;
+  const stride = el.pressure ? 3 : 2;
+  const n = el.points.length / stride;
+  const reach = radius + el.width / 2;
+  const gone = (x: number, y: number) => distanceToSegment({ x: el.x + x, y: el.y + y }, a, b) <= reach;
+  const runs: number[][] = [];
+  let run: number[] | null = null;
+  const add = (x: number, y: number, pressure: number) => {
+    if (gone(x, y)) {
+      run = null;
+      return;
+    }
+    if (!run) runs.push((run = []));
+    run.push(x, y);
+    if (stride === 3) run.push(pressure);
+  };
+  for (let i = 0; i < n; i++) {
+    const x = el.points[i * stride]!;
+    const y = el.points[i * stride + 1]!;
+    const p = stride === 3 ? el.points[i * 3 + 2]! : 0;
+    if (i) {
+      // Samples can be far apart, so the way between them is checked too.
+      const px = el.points[(i - 1) * stride]!;
+      const py = el.points[(i - 1) * stride + 1]!;
+      const pp = stride === 3 ? el.points[(i - 1) * 3 + 2]! : 0;
+      const steps = Math.min(400, Math.ceil(Math.hypot(x - px, y - py) / Math.max(1, reach / 3)));
+      const near = steps > 1 && segmentDistance({ x: el.x + px, y: el.y + py }, { x: el.x + x, y: el.y + y }, a, b) <= reach;
+      for (let k = 1; near && k < steps; k++) {
+        const t = k / steps;
+        const mx = px + (x - px) * t;
+        const my = py + (y - py) * t;
+        // Only the samples next to the gap are worth keeping.
+        if (gone(mx, my)) run = null;
+        else if (!run || gone(px + (x - px) * ((k + 1) / steps), py + (y - py) * ((k + 1) / steps))) add(mx, my, pp + (p - pp) * t);
+      }
+    }
+    add(x, y, p);
+  }
+  return runs
+    .filter((r) => r.length > stride)
+    .map((r, i) => {
+      const packed = packStroke(r, stride);
+      return { ...el, ...packed, id: i ? newId() : el.id, x: round1(el.x + packed.x), y: round1(el.y + packed.y) };
+    });
 }
 
 export function moveElement<T extends PageElement>(el: T, dx: number, dy: number): T {

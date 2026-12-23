@@ -1,0 +1,82 @@
+import type { Box, Point } from '@frog/core';
+import { cancelAnimation, Easing, makeMutable, withDecay, withTiming } from 'react-native-reanimated';
+import { clampView, MAX_SCALE, revealView, zoomView, type Stage, type View } from './view';
+
+/** Where the paper is on screen. The values live on the UI thread, so moving it never waits for React. */
+export class Camera {
+  readonly tx = makeMutable(0);
+  readonly ty = makeMutable(0);
+  readonly scale = makeMutable(1);
+  readonly stage = makeMutable<Stage>({ w: 1, h: 1, top: 0, bottom: 0 });
+  /** The furthest one can zoom out. */
+  readonly least = makeMutable(0.2);
+  /** Where the page is first shown, to go back to. */
+  home: View = { tx: 0, ty: 0, scale: 1 };
+
+  get view(): View {
+    return { tx: this.tx.value, ty: this.ty.value, scale: this.scale.value };
+  }
+
+  stop(): void {
+    cancelAnimation(this.tx);
+    cancelAnimation(this.ty);
+    cancelAnimation(this.scale);
+  }
+
+  jump(v: View): void {
+    this.tx.value = v.tx;
+    this.ty.value = v.ty;
+    this.scale.value = v.scale;
+  }
+
+  glide(v: View, duration = 220): void {
+    const how = { duration, easing: Easing.out(Easing.cubic) };
+    this.tx.value = withTiming(v.tx, how);
+    this.ty.value = withTiming(v.ty, how);
+    this.scale.value = withTiming(v.scale, how);
+  }
+
+  pan(dx: number, dy: number): void {
+    const v = this.view;
+    this.jump(clampView({ tx: v.tx + dx, ty: v.ty + dy, scale: v.scale }, this.stage.value));
+  }
+
+  /** Lets the paper roll on after a flick. */
+  fling(vx: number, vy: number): void {
+    const { tx, ty, scale } = this.view;
+    const low = clampView({ tx: -1e6, ty: -1e6, scale }, this.stage.value);
+    const high = clampView({ tx: 1e6, ty: 1e6, scale }, this.stage.value);
+    if (Math.abs(vx) > 40 && tx > low.tx && tx < high.tx) this.tx.value = withDecay({ velocity: vx, clamp: [low.tx, high.tx] });
+    if (Math.abs(vy) > 40 && ty > low.ty && ty < high.ty) this.ty.value = withDecay({ velocity: vy, clamp: [low.ty, high.ty] });
+  }
+
+  zoomAt(factor: number, x: number, y: number): void {
+    const v = this.view;
+    this.jump(zoomView(v, v.scale * factor, x, y, this.stage.value, this.least.value));
+  }
+
+  /** Zooms in or out by one step, around the middle. */
+  zoomStep(by: 1 | -1): void {
+    const { w, h } = this.stage.value;
+    const v = this.view;
+    const steps = [0.25, 0.33, 0.5, 0.67, 0.8, 1, 1.25, 1.5, 2, 3, 4, MAX_SCALE];
+    const next = by > 0 ? steps.find((s) => s > v.scale * 1.02) : steps.findLast((s) => s < v.scale * 0.98);
+    if (next) this.glide(zoomView(v, next, w / 2, h / 2, this.stage.value, this.least.value), 160);
+  }
+
+  reveal(box: Box): void {
+    const v = this.view;
+    const next = revealView(v, box, this.stage.value);
+    if (Math.abs(next.tx - v.tx) > 1 || Math.abs(next.ty - v.ty) > 1) this.glide(next);
+  }
+
+  toPage(x: number, y: number): Point {
+    const v = this.view;
+    return { x: (x - v.tx) / v.scale, y: (y - v.ty) / v.scale };
+  }
+
+  middle(): Point {
+    const { w, h, top, bottom } = this.stage.value;
+    return this.toPage(w / 2, top + (h - top - bottom) / 2);
+  }
+}
