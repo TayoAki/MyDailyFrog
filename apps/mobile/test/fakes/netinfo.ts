@@ -36,13 +36,19 @@ globalThis.WebSocket = class extends Line {
     lines.add(this);
     this.addEventListener('close', () => lines.delete(this));
   }
+  /** As on Android, where nothing happens before the line is open. */
+  close(...args: Parameters<WebSocket['close']>) {
+    if (this.readyState !== Line.CONNECTING) super.close(...args);
+  }
 };
+/** How many lines to servers there are. Each of them would hear everything. */
+export const lineCount = (): number => lines.size;
 
 /** Takes the connection away. Requests that begin without one fail at once, or after `until`. */
 export function lose(until: Promise<void> | null = null): void {
   connected = live = false;
   failing = until;
-  for (const line of lines) line.close();
+  for (const line of lines) Line.prototype.close.call(line);
   say();
 }
 /** It is back, and the system says so. Or `quietly`: only the server was gone, and live updates do not get through yet. */

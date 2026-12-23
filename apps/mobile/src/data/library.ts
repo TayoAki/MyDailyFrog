@@ -277,10 +277,10 @@ function connect(place: Place): void {
   watch();
 }
 
-/** Something may have changed while nobody was looking, or while the network was `gone`. */
-function wake(gone = false): void {
-  if (gone) hangUp();
-  for (const live of lives.values()) live.wake(gone);
+/** Something may have changed while nobody was looking. After the device `moved` to another network, or has none, nothing comes through the old lines anymore. */
+function wake(moved = false): void {
+  if (moved) hangUp();
+  for (const live of lives.values()) live.wake(moved);
   for (const { notebook } of open.values()) void notebook.askAgain();
   for (const place of lives.keys()) void refreshPlanner(place);
   wakeVoices();
@@ -310,12 +310,13 @@ export async function startLibrary(): Promise<void> {
     active = state === 'active';
   });
   if (Platform.OS === 'web') window.addEventListener('pagehide', () => leave(true));
-  // From Wi-Fi to mobile data, nothing comes through the old lines anymore, and nobody may say so.
+  // From Wi-Fi to mobile data, nobody else may say that the old lines are dead. And asking without any network is how
+  // the shelf, the planner and the notebooks find out that they are offline.
   let network: string | null = null;
   NetInfo.addEventListener(({ isConnected, type }) => {
     if (isConnected === null) return;
     const now = isConnected ? type : 'none';
-    if (isConnected && network && network !== now) wake(true);
+    if (network && network !== now) wake(true);
     network = now;
   });
   // Where live updates cannot get through, for example behind a strict proxy, ask now and then.

@@ -22,9 +22,13 @@ export interface Harness extends Running {
   signIn(email: string): Promise<string>;
 }
 
+/** Everyone signs in from an address of their own, because sign-in codes are limited per address. */
+let people = 0;
+const address = () => `10.0.${people >> 8}.${people++ & 255}`;
+
 export async function boot(vars: Record<string, string> = {}): Promise<Harness> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'frog-test-'));
-  const running = await startServer(readEnv({ PORT: '0', DATA_DIR: dir, WEB_DIR: path.join(dir, 'web'), ...vars }));
+  const running = await startServer(readEnv({ PORT: '0', DATA_DIR: dir, WEB_DIR: path.join(dir, 'web'), TRUST_PROXY: '1', ...vars }));
   const call: Harness['call'] = async (method, at, o = {}) => {
     const res = await fetch(running.url + at, {
       method,
@@ -45,8 +49,11 @@ export async function boot(vars: Record<string, string> = {}): Promise<Harness> 
     ...running,
     call,
     async signIn(email) {
-      const { body } = await call('POST', '/api/auth/email', { json: { email } });
-      return (await call('POST', '/api/auth/email/verify', { json: { email, code: body.devCode } })).body.token as string;
+      const headers = { 'X-Forwarded-For': address() };
+      const { body } = await call('POST', '/api/auth/email', { headers, json: { email } });
+      const reply = await call('POST', '/api/auth/email/verify', { headers, json: { email, code: body.devCode } });
+      if (reply.status !== 200) throw new Error(`${email} could not sign in: ${JSON.stringify([body, reply.body])}`);
+      return reply.body.token as string;
     },
     async close() {
       await running.close();

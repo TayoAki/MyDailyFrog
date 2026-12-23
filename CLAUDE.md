@@ -83,6 +83,9 @@ as a card, and nothing is added until somebody says so. Scheduled tasks are the 
 - Native modules have to run in Expo Go. Check that before adding one.
 - On phones, `lib/kv.ts` is the only thing that opens the database. `expo-sqlite/kv-store` opens a second connection for
   every write, and one of two writes at the same time fails with "database is locked".
+- An error in an event handler that nobody catches ends the app on a phone. One way to get there: on Android, a `WebSocket`
+  that is not open yet cannot be closed, and `send` throws. So a line that was given up still gets through later. Every
+  handler in `data/live.ts` asks first whether its line is the current one.
 - When the app goes to the background or a tab is closed, `leave` (`notebook.ts`, `planBook.ts`) stores and sends at
   once. Timers cannot be trusted there: Android stops them. A browser also drops what is still on its way into
   IndexedDB, so `lib/kv.web.ts` keeps it in localStorage until the next time. It can only keep what `save` was already

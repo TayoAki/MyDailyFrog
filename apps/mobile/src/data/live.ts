@@ -31,8 +31,13 @@ export class Live {
       return;
     }
     this.ws = ws;
-    ws.onopen = () => ws.send(JSON.stringify({ type: 'hello', token: this.remote.token, link: this.remote.link ?? null }));
+    ws.onopen = () => {
+      // Android does not close a line before it is open. So one that was given up can still get through, and ends here.
+      if (this.ws !== ws) ws.close();
+      else ws.send(JSON.stringify({ type: 'hello', token: this.remote.token, link: this.remote.link ?? null }));
+    };
     ws.onmessage = (message) => {
+      if (this.ws !== ws) return;
       const event = JSON.parse(String(message.data)) as LiveEvent | { type: 'ready' };
       if (event.type !== 'ready') {
         this.onEvent(event);
@@ -67,11 +72,11 @@ export class Live {
     this.sendWatch();
   }
 
-  /** The app came back to the front, or the network did. After the network was `gone`, nothing says whether the line is still good. */
-  wake(gone: boolean): void {
+  /** The app came back to the front. Or the device `moved` to another network, and nothing says that the line is dead. */
+  wake(moved: boolean): void {
     if (this.stopped) return;
     this.failures = 0;
-    if (this.ws && !gone) return;
+    if (this.ws && !moved) return;
     if (this.timer) clearTimeout(this.timer);
     this.hangUp();
     this.connect();

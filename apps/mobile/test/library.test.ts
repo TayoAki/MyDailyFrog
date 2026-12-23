@@ -4,11 +4,11 @@ import { defaultCover, newId, type Changes, type Id, type NotebookSummary, type 
 import { boot, fake, page, words, type Harness } from '../../server/test/helpers';
 import { connectOwn, createNotebook, disconnectOwn, duplicate, openNotebook, refreshShelf, release, sendRest, setFavorite, setTrashed, startLibrary, useLibrary, withNotebook } from '../src/data/library';
 import { Notebook } from '../src/data/notebook';
-import { addToPlan } from '../src/data/planner';
+import { addToPlan, usePlanner } from '../src/data/planner';
 import { voiceOf } from '../src/data/voice';
 import * as kv from './fakes/kv';
 import { mic } from './fakes/microphone';
-import { lose, move, online, regain } from './fakes/netinfo';
+import { lineCount, lose, move, online, regain } from './fakes/netinfo';
 import { remote, sendTo, tell, useSession } from './fakes/session';
 
 /** Without a connection, the next try comes after 2 seconds, and later ones take longer. Nothing here may wait for that. */
@@ -258,6 +258,17 @@ describe('when the connection is back', () => {
     await until(() => useLibrary.getState().items.find((n) => n.id === id)?.title === 'Botany', 'the new name');
   });
 
+  it('has one line for live updates, however often the network changed', async () => {
+    await pause(100);
+    move();
+    move();
+    lose();
+    regain();
+    move();
+    await pause(300);
+    assert.equal(lineCount(), 1);
+  });
+
   it('no longer says that somebody is offline, although a try from before fails only then', async () => {
     let fail = () => {};
     lose(new Promise((resolve) => (fail = resolve)));
@@ -268,6 +279,17 @@ describe('when the connection is back', () => {
     fail();
     await pause(50);
     await until(() => !useLibrary.getState().offline, 'the shelf to know');
+  });
+});
+
+describe('when the connection is gone', () => {
+  const offline = () => [useLibrary, usePlanner].map((store) => store.getState().offline).join();
+
+  it('says so right away on the shelf and in the planner, and no longer when it is back', async () => {
+    lose();
+    await until(() => offline() === 'true,true', 'the word that this phone is offline');
+    regain();
+    await until(() => offline() === 'false,false', 'the word that it is not anymore');
   });
 });
 
