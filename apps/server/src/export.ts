@@ -49,7 +49,7 @@ export function exportRoutes(s: Services): Hono<AppEnv> {
       const f = s.store.file(id);
       return f ? readPicture(s.store.filePath(id), f.mime) : null;
     };
-    const png = (p: Page) => toPng(pagePrims(p.template, s.store.elements(nid, p.id), paper === '1'), pageSize(2), { load, fontsDir: s.env.fontsDir });
+    const png = (p: Page) => toPng(pagePrims(p.template, s.store.elements(nid, p.id), paper === '1'), pageSize(2), { load });
     const numbered = (p: Page) => `${String(all.indexOf(p) + 1).padStart(2, '0')} ${fileName(pageName(p, all.indexOf(p)))}`;
 
     let data: Uint8Array;
@@ -60,7 +60,7 @@ export function exportRoutes(s: Services): Hono<AppEnv> {
         const elements = s.store.elements(nid, p.id);
         return { prims: pagePrims(p.template, elements, paper === '1'), elements };
       });
-      data = await toPdf(n.title, content, load, s.env.fontsDir);
+      data = await toPdf(n.title, content, load);
       name = `${fileName(n.title)}.pdf`;
       mime = 'application/pdf';
     } else if (format === 'png') {

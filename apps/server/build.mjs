@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
 /** Bundles the server into dist/. Only resvg stays outside, because it is a native module. */
@@ -38,4 +39,6 @@ for (const [pkg, file] of [
   fs.copyFileSync(from(pkg, file), path.join(fonts, path.basename(file)));
 }
 fs.cpSync(from('@discordapp/twemoji', 'dist/svg'), path.join(fonts, 'emoji'), { recursive: true });
+// HarfBuzz looks for this file next to the code that uses it.
+fs.copyFileSync(path.join(path.dirname(fileURLToPath(import.meta.resolve('harfbuzzjs'))), 'harfbuzz.wasm'), path.join(out, 'harfbuzz.wasm'));
 console.log(`Server built in ${path.relative(process.cwd(), out)}`);

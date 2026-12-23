@@ -139,6 +139,23 @@ describe('without a connection', () => {
     assert.deepEqual(texts(b, p.id), ['on the train']);
   });
 
+  it('stores a change later when the device could not do it at first', async (t) => {
+    const { id, page: p } = await fresh();
+    kv.use('full phone');
+    const a = await device(id);
+    offline = true;
+    const warn = t.mock.method(console, 'warn', () => {});
+    a.edit({ elements: [words(p.id, 'before the tunnel')] });
+    kv.refuse(1);
+    await a.writeDisk();
+    assert.equal(warn.mock.callCount(), 1);
+    await a.close();
+
+    const again = await device(id);
+    offline = false;
+    assert.deepEqual(texts(again, p.id), ['before the tunnel']);
+  });
+
   it('can start a whole notebook, with a picture', async () => {
     kv.use('phone');
     offline = true;

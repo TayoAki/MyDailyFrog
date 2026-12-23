@@ -48,7 +48,6 @@ export function readEnv(vars: Record<string, string | undefined> = process.env) 
     /** Whether the notebooks are gone after the next deploy. */
     volatile: Boolean(railway) && !volume,
     webDir: path.resolve(root, text('WEB_DIR') ?? 'apps/mobile/dist'),
-    fontsDir: text('FONTS_DIR'),
 
     signups: text('SIGNUPS') === 'closed' ? ('closed' as const) : ('open' as const),
     ownerEmail: text('OWNER_EMAIL')?.toLowerCase(),

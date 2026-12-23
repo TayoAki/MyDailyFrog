@@ -24,6 +24,7 @@
     "@resvg/resvg-js": "^2.6.2",
     "dejavu-fonts-ttf": "^2.37.3",
     "fflate": "^0.8.4",
+    "harfbuzzjs": "^1.6.4",
     "hono": "^5.0.5",
     "nodemailer": "^11.1.0",
     "pdf-lib": "^1.17.1",

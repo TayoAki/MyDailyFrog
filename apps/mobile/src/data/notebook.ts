@@ -73,6 +73,8 @@ const EMPTY: PageElement[] = [];
 const MAX_STEPS = 200;
 const MAX_OPS = 400;
 const MAX_BATCH = 3_000_000;
+/** A device that could not store something, for example because it is full, is asked again after this long. */
+const RETRY_DISK = 5000;
 
 export class Notebook {
   readonly store = createStore<NotebookState>(() => ({
@@ -206,7 +208,15 @@ export class Notebook {
     this.diskWork = this.diskWork
       .then(() => save(out))
       .then(() => drop(gone))
-      .catch((error) => console.warn('Could not store the notebook on this device:', error));
+      .catch((error) => {
+        console.warn('Could not store the notebook on this device:', error);
+        const again = this.touched;
+        again.meta ||= meta;
+        again.dirty ||= dirty;
+        again.files ||= files;
+        for (const id of pages) again.pages.add(id);
+        if (!this.closed) this.diskTimer ??= setTimeout(() => void this.writeDisk(), RETRY_DISK);
+      });
     return this.diskWork;
   }
 

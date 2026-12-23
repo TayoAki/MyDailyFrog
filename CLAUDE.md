@@ -29,6 +29,9 @@ It also breaks lines, so text wraps the same everywhere. Four painters draw thos
 | Covers and page previews | `draw/Prims.tsx`, react-native-svg |
 | Exported PNG and PDF | `apps/server/src/render.ts` (resvg), `pdf.ts` (pdf-lib) |
 
+Our fonts have Latin and Cyrillic letters. For other scripts, `textRuns` in core reserves a width and the system of the
+device picks a font. The server has no such help: `words.ts` picks the fonts there and turns words into shapes (HarfBuzz).
+
 A new kind of element or shape has to be added to all four. A page is 1190 × 1540 units, whatever the screen.
 
 **Edits are local first.** `data/notebook.ts` applies an edit, stores it on the device, and sends it later. It remembers
@@ -47,6 +50,8 @@ it. Scheduled tasks are the exception: they write a new page.
 
 - `*.web.ts(x)` next to a file replaces it in the browser. Keep the exports the same.
 - Native modules have to run in Expo Go. Check that before adding one.
+- On phones, `lib/kv.ts` is the only thing that opens the database. `expo-sqlite/kv-store` opens a second connection for
+  every write, and one of two writes at the same time fails with "database is locked".
 - Expo decides the versions of React, React Native and everything native, `react-native-web` included. Upgrade with
   `npx expo install --fix` in `apps/mobile`, not one by one.
 - Reanimated only follows shared values that a worklet captures by name. Write `const { tx } = camera` first, not

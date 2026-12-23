@@ -1,5 +1,5 @@
 import fs from 'node:fs/promises';
-import { lineHeight, measure, PAGE_H, PAGE_W, parsePath, type PageElement, type Prim } from '@frog/core';
+import { PAGE_H, PAGE_W, parsePath, type PageElement, type Prim } from '@frog/core';
 import fontkit from '@pdf-lib/fontkit';
 import {
   appendBezierCurve,
@@ -35,8 +35,9 @@ import {
   type PDFOperator,
   type PDFPage,
 } from 'pdf-lib';
-import { fontFiles, fontFor, glyphs, hasGlyphs, type FontFile } from './fonts';
-import { hasEmoji, loadPictures, toPng, type LoadPicture, type Picture } from './render';
+import { fontFiles, glyphs, type FontFile } from './fonts';
+import { loadPictures, toPng, type LoadPicture, type Picture } from './render';
+import { asShape, emojiPicture, isPlain, piecesOf, type Words } from './words';
 
 /** US Letter, which has the same proportions as a notebook page. */
 const SHEET = { w: 612, h: 792 };
@@ -64,7 +65,6 @@ class PdfWriter {
   constructor(
     private doc: PDFDocument,
     private load: LoadPicture,
-    private fontsDir?: string,
   ) {}
 
   private async font(file: FontFile): Promise<PDFFont> {
@@ -77,9 +77,10 @@ class PdfWriter {
     return f;
   }
 
-  private async image(id: string, picture: Picture): Promise<PDFImage> {
+  private async image(id: string, load: Picture | (() => Promise<Picture>)): Promise<PDFImage> {
     let image = this.images.get(id);
     if (!image) {
+      const picture = typeof load === 'function' ? await load() : load;
       if (picture.mime === 'image/jpeg') image = await this.doc.embedJpg(picture.data);
       else if (picture.mime === 'image/png') image = await this.doc.embedPng(picture.data);
       else {
@@ -141,35 +142,37 @@ class PdfWriter {
     }
   }
 
-  private async text(p: Extract<Prim, { t: 'text' }>): Promise<void> {
+  private async text(p: Words): Promise<void> {
     if (!p.text.trim()) return;
-    const width = measure(p.text, p.font, p.size, p.weight) + (p.spacing ?? 0) * [...p.text].length;
-    const x = p.anchor === 'middle' ? p.x - width / 2 : p.anchor === 'end' ? p.x - width : p.x;
-    const own = fontFor(p.font, p.weight);
-    const fallback: FontFile = p.weight === 700 ? 'fallback700' : 'fallback400';
-    const file = hasEmoji(p.text) ? null : hasGlyphs(own, p.text) ? own : hasGlyphs(fallback, p.text) ? fallback : null;
-    if (!file) return this.pictureOfText(p, x, width);
+    for (const piece of await piecesOf(p)) {
+      if (piece.emoji) {
+        const { x, y, w, h, src } = emojiPicture(piece.words, piece.emoji);
+        const picture = async () => ({ mime: 'image/png', data: await toPng([{ t: 'image', x: 0, y: 0, w: 1, h: 1, src }], { width: 1, height: 1, scale: 256 }) });
+        this.drawImage(await this.image(src, picture), `image:${src}`, x, y, w, h);
+      } else if (typeof piece.font === 'string' && isPlain(piece)) await this.letters(piece.words, piece.font);
+      // Words of other scripts are drawn as shapes. They print as sharply, but cannot be searched.
+      else await this.prims([await asShape(piece)], new Map());
+    }
+  }
+
+  private async letters(p: Words, file: FontFile): Promise<void> {
+    // Our fonts lack characters nobody sees and most kinds of spaces.
+    const text = p.text.replace(/\p{Cf}/gu, '').replace(/\s/g, ' ');
     const font = await this.font(file);
     const key = this.key(`font:${file}`, () => this.page.node.newFontDictionary(font.name, font.ref));
-    const { ids, width: natural } = glyphs(file, p.text, p.size);
-    const squeeze = p.w && natural ? p.w / natural : 1;
+    const { ids, width: natural } = glyphs(file, text, p.size);
+    const spacing = p.spacing ?? 0;
+    const width = p.w ?? natural + spacing * ids.length;
+    const x = p.anchor === 'middle' ? p.x - width / 2 : p.anchor === 'end' ? p.x - width : p.x;
     this.out.push(
       beginText(),
       setFillingRgbColor(...rgb(p.fill)),
       setFontAndSize(key, p.size),
-      setCharacterSpacing(p.spacing ?? 0),
-      setTextMatrix(squeeze, 0, 0, -1, x, p.y),
+      setCharacterSpacing(spacing),
+      setTextMatrix(p.w && natural ? p.w / natural : 1, 0, 0, -1, x, p.y),
       showText(PDFHexString.of(ids.map((id) => id.toString(16).padStart(4, '0')).join(''))),
       endText(),
     );
-  }
-
-  /** Emoji and scripts without an embedded font are drawn by the picture renderer, which can use system fonts. */
-  private async pictureOfText(p: Extract<Prim, { t: 'text' }>, x: number, width: number): Promise<void> {
-    const h = lineHeight(p.font, p.size) * 1.3;
-    const w = width + p.size;
-    const png = await toPng([{ ...p, x: 0, y: p.size * 1.1, anchor: 'start' }], { width: w, height: h, scale: 3 }, { fontsDir: this.fontsDir });
-    this.drawImage(await this.doc.embedPng(png), `text:${this.keys.size}`, x, p.y - p.size * 1.1, w, h);
   }
 
   private drawImage(image: PDFImage, name: string, x: number, y: number, w: number, h: number): void {
@@ -264,13 +267,13 @@ class PdfWriter {
   }
 }
 
-export async function toPdf(title: string, pages: PdfPage[], load: LoadPicture, fontsDir?: string): Promise<Uint8Array> {
+export async function toPdf(title: string, pages: PdfPage[], load: LoadPicture): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.registerFontkit(fontkit);
   doc.setTitle(title);
   doc.setCreator('My Daily Frog');
   doc.setProducer('My Daily Frog');
-  const writer = new PdfWriter(doc, load, fontsDir);
+  const writer = new PdfWriter(doc, load);
   for (const page of pages) await writer.add(page);
   return doc.save();
 }

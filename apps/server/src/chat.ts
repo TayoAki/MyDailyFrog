@@ -59,7 +59,6 @@ export async function pageContext(s: Services, notebookId: string, pageId: strin
   const parts: Part[] = [];
   if (elements.length) {
     const png = await toPng(pagePrims(page.template, elements), pageSize(1), {
-      fontsDir: s.env.fontsDir,
       load: async (id) => {
         const f = s.store.file(id);
         return f ? readPicture(s.store.filePath(id), f.mime) : null;

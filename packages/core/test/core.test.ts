@@ -100,6 +100,45 @@ describe('text', () => {
     assert.equal(word!.w, rest!.x);
     assert.equal(rest!.w, undefined);
   });
+  it('keeps Arabic and Hebrew words together with the punctuation between them, or they would be read in the wrong order', () => {
+    for (const line of ['العربية: صباح الخير', 'שלום, מה שלומך', 'صباح الخير في 2026', 'הערה (חשובה)'])
+      assert.deepEqual(
+        textRuns(line, 'hand', 29).map((r) => r.text),
+        [line],
+      );
+    assert.deepEqual(
+      textRuns('Good morning (صباح الخير)!', 'hand', 29).map((r) => [r.text, r.font]),
+      [
+        ['Good morning (', 'hand'],
+        ['صباح الخير', 'sans'],
+        [')!', 'hand'],
+      ],
+    );
+  });
+  it('leaves numbers and signs between emoji in the font they are in', () => {
+    assert.deepEqual(
+      textRuns('🐸 + 2 🐸', 'hand', 29).map((r) => [r.text, r.font]),
+      [
+        ['🐸 ', 'sans'],
+        ['+ 2 ', 'hand'],
+        ['🐸', 'sans'],
+      ],
+    );
+  });
+  it('does not mix two fonts in a Greek word, but writes a lone μ by hand', () => {
+    assert.deepEqual(
+      textRuns('μήλο 5 μm', 'hand', 29).map((r) => [r.text, r.font]),
+      [
+        ['μήλο ', 'sans'],
+        ['5 μm', 'hand'],
+      ],
+    );
+  });
+  it('gives vowel signs and tone marks no room of their own', () => {
+    assert.equal(measure('हि', 'sans', 1000), 900);
+    assert.equal(measure('ที่', 'sans', 1000), measure('ท', 'sans', 1000));
+    assert.equal(measure('שָׁלוֹם', 'sans', 1000), measure('שלום', 'sans', 1000));
+  });
   it('counts a joined emoji, a flag or a skin tone once', () => {
     for (const one of ['👩‍🔬', '🇧🇬', '👍🏽', '🌱']) assert.equal(measure(one, 'sans', 20), 20, one);
   });

@@ -60,13 +60,12 @@ function face(file: FontFile): Face {
   return f;
 }
 
+/** Spaces, joiners and direction marks. A font does not need to have them. */
+export const INVISIBLE = /[\s\p{Cc}\p{Cf}]/u;
+
 export function hasGlyphs(file: FontFile, text: string): boolean {
   const f = face(file);
-  for (const ch of text) {
-    const c = ch.codePointAt(0)!;
-    if (c > 32 && !f.hasGlyphForCodePoint(c)) return false;
-  }
-  return true;
+  return [...text].every((ch) => INVISIBLE.test(ch) || f.hasGlyphForCodePoint(ch.codePointAt(0)!));
 }
 
 /** The plain glyph for each character, and how wide they are together at `size`. */
