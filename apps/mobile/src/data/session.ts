@@ -120,19 +120,6 @@ export async function setOwn(own: OwnServer | null): Promise<void> {
   set({ own });
 }
 
-/** "my-server.example" and "https://my-server.example/" both work. */
-export function cleanBase(input: string): string | null {
-  const text = input.trim().replace(/\/+$/, '');
-  if (!text) return null;
-  const local = /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|[\w-]+\.local\b)/.test(text);
-  try {
-    const url = new URL(/^https?:\/\//i.test(text) ? text : `${local ? 'http' : 'https'}://${text}`);
-    return url.hostname ? `${url.protocol}//${url.host}${url.pathname.replace(/\/+$/, '')}` : null;
-  } catch {
-    return null;
-  }
-}
-
 /** Finds out whether an address and token work, before anything is changed. */
 export async function testServer(base: string, token: string): Promise<{ config: ServerConfig; own: OwnServer; notebooks: number }> {
   const r: Remote = { base, token };

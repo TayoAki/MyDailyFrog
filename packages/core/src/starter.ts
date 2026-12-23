@@ -131,7 +131,7 @@ const LESSONS: Lesson[] = [
     markerWidth: 232,
     drawing: CELL,
     heading: 'The big picture',
-    lines: ['Cellulose fibres make the wall strong.', 'Water fills the vacuole and pushes out.', '→ firm cells hold the plant up'],
+    lines: ['Cellulose fibers make the wall strong.', 'Water fills the vacuole and pushes out.', '→ firm cells hold the plant up'],
     note: note('Remember!\nAnimal cells have no wall.', 704, 524, 228, 150, -3, STICKY_COLORS[2]),
   },
   {

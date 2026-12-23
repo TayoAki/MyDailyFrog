@@ -1,0 +1,13 @@
+.git
+**/node_modules
+**/dist
+**/.expo
+**/.env
+**/.env.*
+!.env.example
+data
+apps/server/data
+apps/mobile/android
+apps/mobile/ios
+e2e/output
+*.log

@@ -29,7 +29,7 @@ export function ensureOwner(s: Services): void {
   if (s.env.ownerToken.length < 20) throw new Error('OWNER_ACCESS_TOKEN must be at least 20 characters. Make one with: openssl rand -base64 32');
   const email = s.env.ownerEmail ?? 'owner@my-daily-frog.local';
   s.env.ownerEmail = email;
-  const { user } = s.store.ensureUser(email, s.env.ownerEmail === email ? undefined : 'Owner');
+  const { user } = s.store.ensureUser(email);
   s.db.run("DELETE FROM sessions WHERE user_id = ? AND label = 'OWNER_ACCESS_TOKEN' AND hash <> ?", user.id, hash(s.env.ownerToken));
   createToken(s, user.id, 'access', 'OWNER_ACCESS_TOKEN', s.env.ownerToken);
 }

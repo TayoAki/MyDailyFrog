@@ -62,7 +62,7 @@ scenario('a notebook is exported as a PDF, a picture and an archive', async (joi
   const { id } = await notebook(await sam.token(), 'Paperwork', BOOK);
   await sam.visit(id);
   const save = async (format) => {
-    await sam.button('Notebook options').or(sam.button(/^Options for Paperwork|^Paperwork/)).first().click();
+    await sam.button('Options for Paperwork').click();
     await sam.item('Export').click();
     await sam.page.getByRole('radio', { name: new RegExp(`^${format}`) }).click();
     const [file] = await Promise.all([sam.page.waitForEvent('download'), sam.button(`Export ${format}`).click()]);

@@ -20,6 +20,11 @@ export function readEnv(vars: Record<string, string | undefined> = process.env) 
   const railway = text('RAILWAY_PUBLIC_DOMAIN');
   const publicUrl = (text('PUBLIC_URL') ?? (railway ? `https://${railway}` : `http://localhost:${port}`)).replace(/\/+$/, '');
 
+  // On Railway only what is on a volume survives the next deploy.
+  const volume = text('RAILWAY_VOLUME_MOUNT_PATH');
+  const chosen = path.resolve(root, text('DATA_DIR') ?? volume ?? 'data');
+  const dataDir = volume && path.relative(volume, chosen).startsWith('..') ? volume : chosen;
+
   const wanted = text('PIP_PROVIDER');
   if (wanted && wanted !== 'anthropic' && wanted !== 'openrouter') {
     throw new Error(`PIP_PROVIDER must be "anthropic" or "openrouter", not "${wanted}".`);
@@ -39,7 +44,9 @@ export function readEnv(vars: Record<string, string | undefined> = process.env) 
     port,
     publicUrl,
     trustProxy: flag('TRUST_PROXY') || Boolean(railway),
-    dataDir: path.resolve(root, text('DATA_DIR') ?? text('RAILWAY_VOLUME_MOUNT_PATH') ?? 'data'),
+    dataDir,
+    /** Whether the notebooks are gone after the next deploy. */
+    volatile: Boolean(railway) && !volume,
     webDir: path.resolve(root, text('WEB_DIR') ?? 'apps/mobile/dist'),
     fontsDir: text('FONTS_DIR'),
 

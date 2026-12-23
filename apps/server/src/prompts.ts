@@ -26,7 +26,7 @@ DRAWING
 - Put large soft fills first, then outlines and details, then arrows. Labels are always drawn on top.
 - Draw real shapes with curved paths (C and Q commands), not only boxes. Make it look like a careful sketch, with 10 to 45 items.
 - Label the parts that matter. A label is placed by the baseline of its first line, and a letter is about 11 wide and 26 high at the normal size of 25. Put labels in empty space beside the part, joined by a short line or arrow. Check that no label runs into another label, crosses a busy part of the drawing, or leaves the 690 width.
-- Outlines are 3 to 4 wide. Useful colours: leaf #8fc65a, pale leaf #dff0b8, dark outline #245740, water #6d92bf, pale water #cfe3f5, sun #f3b33d, pale sun #ffe993, warm #ec9465, pale warm #ffd9c7, purple #9d84d5, pale purple #e2d3ff, grey line #61756c.`;
+- Outlines are 3 to 4 wide. Useful colors: leaf #8fc65a, pale leaf #dff0b8, dark outline #245740, water #6d92bf, pale water #cfe3f5, sun #f3b33d, pale sun #ffe993, warm #ec9465, pale warm #ffd9c7, purple #9d84d5, pale purple #e2d3ff, grey line #61756c.`;
 
 export const WEB_WHEN_ASKED = `THE WEB
 You can search the web. Do it when they ask for a source or for something recent, or when you would otherwise be guessing. Not for things you know well. After a search, say what you found in your own words. The app lists your sources, so do not write out links.`;
@@ -38,7 +38,7 @@ export const SCHEDULED = `A SCHEDULED TASK
 You are doing a task this person scheduled earlier. They are not here, so do not ask questions. Search the web when the task needs current or outside information. Then call propose_page exactly once with placement new_page. Make the title short and specific to what you found this time. Aim for one page. Add a source block for each web page you relied on, with its exact address. If you found nothing new or useful, still make a short page that says so.`;
 
 const text = (max: number) => z.string().min(1).max(max);
-const color = z.string().max(30).optional().describe('Hex colour such as #8fc65a. Leave out for none.');
+const color = z.string().max(30).optional().describe('Hex color such as #8fc65a. Leave out for none.');
 const n = z.number().min(-5000).max(5000);
 const width = z.number().min(0).max(40).optional().describe('Line width. 3 is normal.');
 

@@ -12,7 +12,7 @@ export const title = z.string().trim().min(1, 'Give it a name.').max(120, 'Use 1
 const time = z.number().int().min(0);
 const place = z.number().min(-20_000).max(20_000);
 const size = z.number().min(0).max(20_000);
-const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'That colour is not valid.');
+const color = z.string().regex(/^#[0-9a-fA-F]{6}$/, 'That color is not valid.');
 export const webUrl = z
   .string()
   .max(2000)

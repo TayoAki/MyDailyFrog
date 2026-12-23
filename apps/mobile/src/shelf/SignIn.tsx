@@ -4,7 +4,8 @@ import { KeyboardAvoidingView, Platform, ScrollView, View } from 'react-native';
 import { api, ApiError } from '@/data/api';
 import { signInWithGoogle } from '@/data/google';
 import { deviceName } from '@/data/library';
-import { cleanBase, refreshConfig, remote, setBase, signIn, useSession } from '@/data/session';
+import { refreshConfig, remote, setBase, signIn, useSession } from '@/data/session';
+import { serverAddress } from '@/lib/address';
 import { useInsets } from '@/lib/insets';
 import { useLayout } from '@/lib/layout';
 import { Button, LinkButton } from '@/ui/Button';
@@ -82,13 +83,10 @@ export function SignIn({ note, onSkip }: { note?: string; onSkip?: () => void })
   };
 
   const changeServer = () => {
-    const next = cleanBase(address);
-    if (!next) {
-      setProblem('Enter the address of a server, for example https://frog.example.com.');
-      return;
-    }
+    const to = serverAddress(address);
+    if ('problem' in to) return setProblem(to.problem);
     void attempt('server', async () => {
-      await setBase(next);
+      await setBase(to.base);
       if (!useSession.getState().config) throw new ApiError('No My Daily Frog server answered at that address.', 0, 'offline');
       setStep('email');
     });

@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { ApiError } from '@/data/api';
 import { connectOwn, disconnectOwn, useLibrary } from '@/data/library';
-import { cleanBase, testServer, useSession, type OwnServer } from '@/data/session';
+import { testServer, useSession, type OwnServer } from '@/data/session';
+import { serverAddress } from '@/lib/address';
 import { Button } from '@/ui/Button';
 import { confirm, Dialog } from '@/ui/Dialog';
 import { Input, Label, Problem } from '@/ui/Field';
@@ -23,14 +24,14 @@ function Server({ close }: { close: () => void }) {
   const changed = !own || address.trim().replace(/\/+$/, '') !== own.base || token.trim() !== own.token;
 
   const test = async () => {
-    const url = cleanBase(address);
-    if (!url) return setProblem('Enter the address of your server, for example https://frog.example.com.');
+    const to = serverAddress(address);
+    if ('problem' in to) return setProblem(to.problem);
     if (!token.trim()) return setProblem('Enter an access token. Your server prints one when you run its token command.');
-    if (url === base) return setProblem('That is the server you are signed in to already.');
+    if (to.base === base) return setProblem('That is the server you are signed in to already.');
     setBusy(true);
     setProblem('');
     try {
-      const result = await testServer(url, token.trim());
+      const result = await testServer(to.base, token.trim());
       setAddress(result.own.base);
       setTested(result);
     } catch (error) {
