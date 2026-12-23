@@ -153,6 +153,8 @@ export type LiveEvent =
   /** The caller's list of notebooks changed. */
   | { type: 'shelf' }
   | { type: 'notification'; id: Id; title: string; body: string; notebookId: Id | null; pageId: Id | null }
+  /** What the caller may do in an open notebook can be different now. Ask again, although the revision is the same. */
+  | { type: 'access'; id: Id }
   /** Access to a notebook ended while it was open. */
   | { type: 'closed'; id: Id };
 

@@ -160,8 +160,11 @@ function onLive(event: LiveEvent): void {
       notify(event);
       void refreshNotifications();
       break;
+    case 'access':
+      open.get(event.id)?.notebook.askAgain();
+      break;
     case 'closed':
-      void open.get(event.id)?.notebook.sync();
+      open.get(event.id)?.notebook.askAgain();
       void refreshShelf();
       break;
   }
@@ -312,7 +315,7 @@ export function followLink(r: Remote, notebook: Notebook): () => void {
     r,
     (event) => {
       if (event.type === 'notebook') notebook.poke(event.rev);
-      if (event.type === 'closed') void notebook.sync();
+      if (event.type === 'access' || event.type === 'closed') notebook.askAgain();
     },
     () => void notebook.sync(),
   );

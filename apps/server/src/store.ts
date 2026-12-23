@@ -578,7 +578,7 @@ export class Store {
       const user = userId ? (this.user(userId) ?? null) : null;
       return this.roleIn(n, { user, link }) !== null;
     });
-    this.live.toNotebook(id, { type: 'notebook', id, rev: n.rev });
+    this.live.toNotebook(id, { type: 'access', id });
   }
 
   // Files

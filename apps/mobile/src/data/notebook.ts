@@ -369,6 +369,11 @@ export class Notebook {
       });
   }
 
+  /** The rights may have changed. A request that is on its way could still bring the old ones. */
+  askAgain(): void {
+    void (this.syncing ?? Promise.resolve()).then(() => this.sync());
+  }
+
   /** Sends and fetches everything. Resolves when done, also when it failed. */
   sync(): Promise<void> {
     if (this.syncing) return this.syncing;
@@ -418,6 +423,7 @@ export class Notebook {
         this.take(changes);
       }
       this.failures = 0;
+      if (this.canEdit) this.lostRights = false;
       this.store.setState({ saving: this.unsent ? 'saving' : 'saved', problem: this.lostRights ? this.state.problem : null, status: 'ready' });
     } catch (error) {
       this.fail(error);

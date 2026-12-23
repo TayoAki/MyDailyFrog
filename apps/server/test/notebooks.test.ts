@@ -222,6 +222,8 @@ describe('live updates', () => {
     await new Promise((r) => setTimeout(r, 50));
     await push(nb.id, [put(words(nb.page.id, 'hello'))]);
     await live.until((e) => e.type === 'notebook' && e.id === nb.id);
+    await h.call('PUT', `/api/notebooks/${nb.id}/people`, { token: ana, json: { email: 'dan@example.com', role: 'editor' } });
+    await live.until((e) => e.type === 'access' && e.id === nb.id);
     await h.call('DELETE', `/api/notebooks/${nb.id}/people/dan@example.com`, { token: ana });
     await live.until((e) => e.type === 'closed' && e.id === nb.id);
     const count = live.seen.length;

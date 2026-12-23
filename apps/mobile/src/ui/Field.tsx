@@ -45,7 +45,7 @@ export interface InputProps extends TextInputProps {
 const FILL = { position: 'absolute', left: 0, top: 0, right: 0, bottom: 0 } as const;
 
 /** Phones zoom in on inputs with small text, so it is never below 16. */
-export function Input({ name, icon, after, box, invalid, style, grow, multiline = grow !== undefined, onFocus, onBlur, ...rest }: InputProps) {
+export function Input({ name, icon, after, box, invalid, style, grow, multiline = grow !== undefined, onFocus, onBlur, selectTextOnFocus, ...rest }: InputProps) {
   const [focused, setFocused] = useState(false);
   const look: StyleProp<TextStyle> = [
     { minHeight: 46, paddingHorizontal: icon ? 10 : 16, paddingVertical: multiline ? 11.5 : 0, fontFamily: family('sans'), fontSize: 16, lineHeight: multiline ? 23 : undefined, color: colors.ink },
@@ -58,8 +58,11 @@ export function Input({ name, icon, after, box, invalid, style, grow, multiline 
       maxFontSizeMultiplier={1.25}
       {...rest}
       multiline={multiline}
+      selectTextOnFocus={selectTextOnFocus && !web}
       onFocus={(e) => {
         setFocused(true);
+        // In a browser this would otherwise happen a moment later, over what was typed by then.
+        if (web && selectTextOnFocus) (e.target as unknown as HTMLInputElement).select();
         onFocus?.(e);
       }}
       onBlur={(e) => {
