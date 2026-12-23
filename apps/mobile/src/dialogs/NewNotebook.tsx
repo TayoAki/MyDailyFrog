@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { View } from 'react-native';
 import { createNotebook, release, useLibrary } from '@/data/library';
 import { useSession } from '@/data/session';
+import { useLive } from '@/lib/hooks';
 import { useLayout } from '@/lib/layout';
 import { openPage } from '@/lib/open';
 import { Button, LinkButton } from '@/ui/Button';
@@ -18,18 +19,18 @@ function NewNotebook({ close }: { close: () => void }) {
   const { compact, width } = useLayout();
   const own = useSession((s) => s.own);
   const count = useLibrary((s) => s.items.length);
-  const [title, setTitle] = useState('');
+  const [title, setTitle, typed] = useLive('');
   const [choice, setChoice] = useState<CoverChoice>(() => ({ cover: defaultCover(count) }));
   const [template, setTemplate] = useState('dots');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy, working] = useLive(false);
   const browse = () => chooseTemplate(template, setTemplate);
 
   const create = async () => {
-    if (busy) return;
+    if (working()) return;
     setBusy(true);
     const now = Date.now();
     const page = { id: newId(), title: '', template, order: 1, createdAt: now, updatedAt: now };
-    const notebook = await createNotebook({ title: title.trim() || 'Untitled notebook', cover: choice.cover, content: [{ page, elements: [] }] });
+    const notebook = await createNotebook({ title: typed().trim() || 'Untitled notebook', cover: choice.cover, content: [{ page, elements: [] }] });
     if (choice.upload) await notebook.addFile(choice.upload.id, choice.upload.picture.data, choice.upload.picture.type);
     close();
     openPage(notebook.id);

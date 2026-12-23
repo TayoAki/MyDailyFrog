@@ -6,7 +6,9 @@ import { openPopover, type Box, type MenuItem, type MenuOptions } from './overla
 import { Press } from './Press';
 import { T } from './Text';
 
-function Row({ item, close }: { item: Exclude<MenuItem, 'divider' | { heading: string }>; close: () => void }) {
+type Choice = Exclude<MenuItem, 'divider' | { heading: string }>;
+
+function Row({ item, onChoose }: { item: Choice; onChoose: (item: Choice) => void }) {
   const color = item.danger ? colors.record : colors.ink;
   const choice = item.checked !== undefined;
   return (
@@ -15,10 +17,7 @@ function Row({ item, close }: { item: Exclude<MenuItem, 'divider' | { heading: s
       role={choice && Platform.OS === 'web' ? ('menuitemradio' as 'menuitem') : 'menuitem'}
       aria-checked={choice ? item.checked : undefined}
       disabled={item.disabled}
-      onPress={() => {
-        close();
-        item.run();
-      }}
+      onPress={() => onChoose(item)}
       hover={{ backgroundColor: '#f0f5ec' }}
       style={{ minHeight: 42, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 9, flexDirection: 'row', alignItems: 'center', gap: 11 }}>
       {item.icon ? <Icon name={item.icon} size={20} color={color} /> : null}
@@ -48,6 +47,14 @@ export function Menu({ items, close, near }: { items: MenuItem[]; close: () => v
   const list = useRef<ScrollViewInstance>(null);
   // Long menus, such as the hours of a day, open where the chosen one is.
   const at = useRef<number | null>(items.length > 9 ? null : 0);
+  const chosen = useRef(false);
+  const choose = (item: Choice) => {
+    // A second press can come before the menu is gone, and must not delete or add something twice.
+    if (chosen.current) return;
+    chosen.current = true;
+    close();
+    item.run();
+  };
   return (
     <ScrollView ref={list} role="menu" bounces={false} contentContainerStyle={{ padding: 6 }} keyboardShouldPersistTaps="handled">
       {items.map((item, i) =>
@@ -67,7 +74,7 @@ export function Menu({ items, close, near }: { items: MenuItem[]; close: () => v
               at.current = e.nativeEvent.layout.y;
               list.current?.scrollTo({ y: Math.max(0, at.current - 90), animated: false });
             }}>
-            <Row item={item} close={close} />
+            <Row item={item} onChoose={choose} />
           </View>
         ),
       )}

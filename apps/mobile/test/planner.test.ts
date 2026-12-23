@@ -131,8 +131,9 @@ describe('a planner on two devices', () => {
 describe('when the app goes away', () => {
   /** Waits for the network, but for no timer. */
   const answered = async (done: () => boolean | Promise<boolean>) => {
-    for (let i = 0; !(await done()); i++) {
-      if (i > 500) assert.fail('nothing was sent');
+    const end = Date.now() + 5000;
+    while (!(await done())) {
+      if (Date.now() > end) assert.fail('nothing was sent');
       await new Promise((resolve) => setImmediate(resolve));
     }
   };

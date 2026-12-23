@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { View, type ViewInstance } from 'react-native';
 import { addToPlan, changePlan, planNow } from '@/data/planner';
 import { editPlan } from '@/dialogs/PlanItem';
+import { useLive } from '@/lib/hooks';
 import { IconButton, LinkButton } from '@/ui/Button';
 import { Input } from '@/ui/Field';
 import { openMenu } from '@/ui/Menu';
@@ -63,7 +64,7 @@ function Named({ entry, today, tight }: { entry: PlanEntry; today: Day; tight: b
 }
 
 function Unnamed({ day, today, others, tight }: { day: Day; today: Day; others: PlanEntry[]; tight: boolean }) {
-  const [text, setText] = useState('');
+  const [text, setText, typed] = useLive('');
   const list = useRef<ViewInstance>(null);
   const over = day < today;
   if (over) {
@@ -74,7 +75,8 @@ function Unnamed({ day, today, others, tight }: { day: Day; today: Day; others: 
     );
   }
   const name = () => {
-    if (text.trim()) addToPlan({ title: text.trim(), frog: true }, day);
+    const title = typed().trim();
+    if (title) addToPlan({ title, frog: true }, day);
     setText('');
   };
   return (

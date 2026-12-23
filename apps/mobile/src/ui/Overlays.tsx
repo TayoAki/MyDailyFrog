@@ -6,6 +6,7 @@ import { useInsets } from '@/lib/insets';
 import { useCovered } from '@/lib/keyboard';
 import { useLayout } from '@/lib/layout';
 import { Behind } from './Behind';
+import { useFeet } from './foot';
 import { Icon } from './Icon';
 import { closeLayer, hideToast, useOverlays, type Layer } from './overlay';
 import { Press } from './Press';
@@ -172,7 +173,7 @@ export function Screens({ children }: { children: ReactNode }) {
 export function Overlays() {
   const layers = useOverlays((s) => s.layers);
   const toasts = useOverlays((s) => s.toasts);
-  const foot = useOverlays((s) => s.feet.at(-1)?.height);
+  const foot = useFeet();
   const { width } = useLayout();
   const insets = useInsets();
   const covered = useCovered();

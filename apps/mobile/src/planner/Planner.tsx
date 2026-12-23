@@ -12,9 +12,10 @@ import { useLayout } from '@/lib/layout';
 import { PlanWithPip } from '@/panels/PlanWithPip';
 import { Side, SIDE } from '@/panels/Side';
 import { AccountButton } from '@/shelf/AccountButton';
-import { BottomNav, TopBar } from '@/shelf/TopBar';
+import { BottomNav, LIST_END, Notice, TopBar } from '@/shelf/TopBar';
 import { Behind } from '@/ui/Behind';
 import { Button, IconButton, Spinner } from '@/ui/Button';
+import { useFeet } from '@/ui/foot';
 import { Icon } from '@/ui/Icon';
 import { useOverlays } from '@/ui/overlay';
 import { Press } from '@/ui/Press';
@@ -66,6 +67,7 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
   const { width, height, size, compact } = useLayout();
   const insets = useInsets();
   const covered = useCovered();
+  const feet = useFeet();
   const now = useClock();
   const { today } = now;
   const { items, loaded, offline, problem } = usePlanner();
@@ -96,10 +98,35 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
     // Today is not written down, so that it is tomorrow after midnight.
     router.setParams({ ...(to.view ? { view: to.view } : null), ...('day' in to ? { day: to.day } : null) });
   }, []);
-  const go = useCallback((to: Day) => show({ day: to === today ? undefined : to }), [show, today]);
-  /** Opens a day on its own. The way back leads to what is shown now. */
-  const open = useCallback((to: Day) => router.push({ pathname: '/plan', params: { view: 'day', day: to } }), []);
-  const step = (by: 1 | -1) => go(view === 'day' ? addDays(day, by) : view === 'week' ? addDays(day, by * 7) : addMonths(day, by));
+  /** Days that were asked for and are not drawn yet. Quick taps on an arrow arrive before that, and each of them counts. */
+  const ahead = useRef<Day[]>([]);
+  useEffect(() => {
+    const at = ahead.current.lastIndexOf(day);
+    ahead.current = at === -1 ? [] : ahead.current.slice(at + 1);
+  }, [day]);
+  const go = useCallback(
+    (to: Day) => {
+      ahead.current.push(to);
+      show({ day: to === today ? undefined : to });
+    },
+    [show, today],
+  );
+  /** Goes on or back by so many days, weeks or months. */
+  const turn = useCallback(
+    (by: number, what: View_) => {
+      const from = ahead.current.at(-1) ?? day;
+      go(what === 'month' ? addMonths(from, by) : addDays(from, what === 'week' ? by * 7 : by));
+    },
+    [day, go],
+  );
+  const opening = useRef(0);
+  /** Opens a day on its own. The way back leads to what is shown now, so pressing twice must not open it twice. */
+  const open = useCallback((to: Day) => {
+    if (Date.now() - opening.current < 700) return;
+    opening.current = Date.now();
+    router.push({ pathname: '/plan', params: { view: 'day', day: to } });
+  }, []);
+  const step = (by: 1 | -1) => turn(by, view);
 
   const [from, to] = useMemo(() => {
     const days = view === 'month' ? monthDays(day, first) : weekDays(day, first);
@@ -112,7 +139,7 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
   const top = useRef({ body: 0, line: 0 });
   /** The day that can be seen, and how far down. */
   const seen = useRef<{ day: Day | null; bottom: number }>({ day: null, bottom: 0 });
-  seen.current = { day: focused && view === 'day' ? day : null, bottom: height - covered };
+  seen.current = { day: focused && view === 'day' ? day : null, bottom: height - Math.max(covered, insets.bottom + feet) };
   const bring = useCallback(async (id: Id) => {
     Keyboard.dismiss();
     const row = await findRow(id);
@@ -211,7 +238,7 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
     </View>
   );
 
-  const strip = <WeekStrip day={day} today={today} plans={plans} tight={tight} onDay={go} />;
+  const strip = <WeekStrip day={day} today={today} plans={plans} tight={tight} onDay={go} onTurn={turn} />;
   const content = !loaded && !offline && !problem ? (
     <Spinner label={opened ? 'Opening your planner…' : undefined} />
   ) : view === 'day' ? (
@@ -250,32 +277,27 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
           <AccountButton size={compact ? 40 : 48} gap={compact ? 0 : 4} />
         </TopBar>
         <View style={{ flex: 1, flexDirection: 'row' }}>
-          <ScrollView
-            ref={list}
-            style={{ flex: 1 }}
-            contentContainerStyle={{ paddingHorizontal: edge, paddingBottom: Math.max(40, covered) }}
-            keyboardShouldPersistTaps="handled"
-            keyboardDismissMode={DISMISS_KEYBOARD}
-            refreshControl={
-              <RefreshControl
-                refreshing={pulling}
-                onRefresh={() => {
-                  setPulling(true);
-                  void Promise.all([syncPlanner('cloud'), syncPlanner('own')]).finally(() => setPulling(false));
-                }}
-              />
-            }>
-            {head}
-            {offline || problem ? (
-              <View role="status" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff4d6', borderRadius: 13, paddingHorizontal: 16, paddingVertical: 11, marginBottom: 18 }}>
-                <Icon name={problem ? 'warning' : 'cloud'} size={20} />
-                <T size={15} line={21} style={{ flex: 1 }}>
-                  {problem ?? 'You are offline. Your planner still works, and changes are sent when you are back.'}
-                </T>
-              </View>
-            ) : null}
-            {content}
-          </ScrollView>
+          <View style={{ flex: 1 }}>
+            <ScrollView
+              ref={list}
+              style={{ flex: 1 }}
+              contentContainerStyle={{ paddingHorizontal: edge, paddingBottom: Math.max(LIST_END, covered) }}
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode={DISMISS_KEYBOARD}
+              refreshControl={
+                <RefreshControl
+                  refreshing={pulling}
+                  onRefresh={() => {
+                    setPulling(true);
+                    void Promise.all([syncPlanner('cloud'), syncPlanner('own')]).finally(() => setPulling(false));
+                  }}
+                />
+              }>
+              {head}
+              {content}
+            </ScrollView>
+            {problem ? <Notice icon="warning">{problem}</Notice> : offline ? <Notice icon="cloud">You are offline. Changes are sent later.</Notice> : null}
+          </View>
           {compact ? null : panel}
         </View>
         <BottomNav at="planner" />

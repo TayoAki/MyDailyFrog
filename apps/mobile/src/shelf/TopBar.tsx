@@ -1,11 +1,11 @@
 import { colors } from '@frog/core';
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import { useInsets } from '@/lib/insets';
 import { useLayout } from '@/lib/layout';
 import { openPlan, openShelf } from '@/lib/open';
 import { useFoot } from '@/ui/foot';
-import { Icon } from '@/ui/Icon';
+import { Icon, type IconName } from '@/ui/Icon';
 import { Press } from '@/ui/Press';
 import { T } from '@/ui/Text';
 
@@ -44,6 +44,32 @@ export function TopBar({ at, alone, children }: { at: At; alone?: boolean; child
           </View>
         ) : null}
         {children}
+      </View>
+    </View>
+  );
+}
+
+/** So much is left free at the end of a list, so that a `Notice` does not lie on the last row. */
+export const LIST_END = 84;
+
+/**
+ * Something to know while going on, such as "You are offline". It comes and goes at any moment, so it lies on the lower edge
+ * of a list. Further up it would push the list down, away from the finger that is about to press something.
+ */
+export function Notice({ icon, children }: { icon: IconName; children: string }) {
+  const { size } = useLayout();
+  const insets = useInsets();
+  const [height, setHeight] = useState(0);
+  useFoot(height);
+  return (
+    <View role="status" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, paddingBottom: size === 'wide' ? insets.bottom : 0, backgroundColor: '#fff4d6', borderTopWidth: 1, borderColor: '#f0e2b8' }}>
+      <View
+        onLayout={(e) => setHeight(Math.ceil(e.nativeEvent.layout.height))}
+        style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, paddingVertical: 10, paddingLeft: 20 + insets.left, paddingRight: 20 + insets.right }}>
+        <Icon name={icon} size={20} />
+        <T size={15} line={21} style={{ flexShrink: 1 }}>
+          {children}
+        </T>
       </View>
     </View>
   );

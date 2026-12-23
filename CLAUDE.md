@@ -84,6 +84,10 @@ as a card, and nothing is added until somebody says so. Scheduled tasks are the 
   `camera.tx.value` inside.
 - On phones, a shared value that was just written cannot be read back in the same moment, `camera.stage.value` for example.
   In a browser it can, so the browser tests do not notice. Keep a copy for JavaScript, like `camera.room`.
+- A busy phone hands over several events in one go and draws afterwards: the last letters and "Done", or four taps on an
+  arrow. So a handler does not rely on what was drawn last. It reads what was typed with `useLive` (`lib/hooks.ts`), every
+  tap on an arrow counts (`turn` in `planner/Planner.tsx`), and pressing "Add" or "Delete" twice does it once. A browser
+  draws in between, so a test has to press several times in one go (`tap` in `e2e/planner.test.mjs`).
 - In react-native-svg every shape is a native view of its own, so a page of handwriting would be a thousand of them.
   `Prims` joins neighbors that look the same (`joinPaths` in core). Draw many small things in one color, one after another.
 - `entering` of Reanimated hides a view until its animation runs, and on Android the view can stay hidden. Things come up
@@ -97,6 +101,8 @@ as a card, and nothing is added until somebody says so. Scheduled tasks are the 
 - Any scrolling in a browser closes the keyboard with `keyboardDismissMode="on-drag"`. Use `DISMISS_KEYBOARD`.
 - Dialogs and menus are opened with `openDialog` / `openMenu` (`ui/overlay.ts`), never with React Native's `Modal`.
 - A bar at the lower edge of a screen calls `useFoot` (`ui/foot.ts`), so that messages (`toast`) stay above it.
+- What appears by itself must not move what is there, because a finger may be about to press it. "You are offline" lies on
+  the lower edge of a list for that reason (`Notice` in `shelf/TopBar.tsx`).
 - Database changes: add an entry to `MIGRATIONS` in `apps/server/src/db.ts`, never edit an old one.
 - The server refuses with `new Refusal(status, 'What the person can do now.', 'code')`. The app shows that text as it is.
 - Server settings are read in `env.ts` only. Add new ones to `.env.example`.

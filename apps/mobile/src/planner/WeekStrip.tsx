@@ -1,4 +1,4 @@
-import { addDays, colors, DAY_NAMES, longDay, progress, weekDays, weekdayOf, type Day, type DayPlan } from '@frog/core';
+import { colors, DAY_NAMES, longDay, progress, weekDays, weekdayOf, type Day, type DayPlan } from '@frog/core';
 import { useMemo } from 'react';
 import { View } from 'react-native';
 import { Gesture, GestureDetector, PointerType } from 'react-native-gesture-handler';
@@ -17,16 +17,16 @@ export function fullness(plan: DayPlan | undefined): string {
 }
 
 /** The week around a day. Swiping goes to the next one. */
-export function WeekStrip({ day, today, plans, tight, onDay }: { day: Day; today: Day; plans: Map<Day, DayPlan>; tight: boolean; onDay: (day: Day) => void }) {
+export function WeekStrip({ day, today, plans, tight, onDay, onTurn }: { day: Day; today: Day; plans: Map<Day, DayPlan>; tight: boolean; onDay: (day: Day) => void; onTurn: (by: number, what: 'week') => void }) {
   const swipe = useMemo(() => {
-    const go = (weeks: number) => onDay(addDays(day, weeks * 7));
+    const go = (weeks: number) => onTurn(weeks, 'week');
     return Gesture.Pan()
       .activeOffsetX([-22, 22])
       .failOffsetY([-14, 14])
       .onEnd((e) => {
         if (e.pointerType !== PointerType.MOUSE && Math.abs(e.translationX) > 44) scheduleOnRN(go, e.translationX < 0 ? 1 : -1);
       });
-  }, [day, onDay]);
+  }, [onTurn]);
   return (
     <GestureDetector gesture={swipe}>
       <View style={{ flexDirection: 'row', gap: tight ? 2 : 8, backgroundColor: colors.white, borderWidth: 1, borderColor: '#dfe7dc', borderRadius: 18, padding: tight ? 5 : 7 }}>

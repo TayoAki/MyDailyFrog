@@ -7,7 +7,7 @@ import { remote, useSession, type Place } from '@/data/session';
 import { useBook, useNotebook } from '@/data/useNotebook';
 import type { Editor } from '@/editor/editor';
 import { timezone as here } from '@/lib/clock';
-import { useNow } from '@/lib/hooks';
+import { useLive, useNow } from '@/lib/hooks';
 import { useLayout } from '@/lib/layout';
 import { allowNotifications } from '@/lib/notifications';
 import { Button, IconButton, LinkButton, Spinner } from '@/ui/Button';
@@ -96,22 +96,23 @@ function Form({ start, others, onList, onDone }: { start: Start; others: number;
   const notebook = useNotebook(notebookId);
   const pages = useBook(notebook, (s) => s.pages);
   const title = useBook(notebook, (s) => s.summary?.title ?? 'This notebook');
-  const [task, setTask] = useState(editing?.task ?? start.task ?? '');
+  const [task, setTask, typed] = useLive(editing?.task ?? start.task ?? '');
   const [timing, setTiming] = useState<Timing>(() => editing?.timing ?? { repeat: 'weekly', weekday: 1, monthday: 1, minute: 540, timezone: here() });
   const [pageId, setPageId] = useState<Id | null>(editing?.pageId ?? null);
   const [notify, setNotify] = useState(editing?.notify ?? true);
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy, working] = useLive(false);
   const [problem, setProblem] = useState('');
   const at = pages.findIndex((p) => p.id === pageId);
   const fresh = REPEATS.find((r) => r.repeat === timing.repeat)!.page;
 
   const saveIt = async () => {
+    if (working()) return;
     setBusy(true);
     setProblem('');
     try {
       const r = remote(editing?.place ?? placeOf(notebookId));
-      const input = { task: task.trim(), timing, pageId: at === -1 ? null : pageId, notify };
+      const input = { task: typed().trim(), timing, pageId: at === -1 ? null : pageId, notify };
       // The browser or phone asks for permission here, right after the person wanted to be told.
       if (notify) await allowNotifications().catch(() => false);
       if (notebook.unsent) await notebook.sync();

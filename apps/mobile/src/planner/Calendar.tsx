@@ -31,8 +31,8 @@ function Calendar({ value, today, min, onPick }: { value: Day | null; today: Day
         <T bold size={17} style={{ flex: 1 }} aria-live="polite">
           {monthLabel(month)}
         </T>
-        <IconButton icon="left" tip="Previous month" size={40} onPress={() => setMonth(addMonths(month, -1))} />
-        <IconButton icon="right" tip="Next month" size={40} onPress={() => setMonth(addMonths(month, 1))} />
+        <IconButton icon="left" tip="Previous month" size={40} onPress={() => setMonth((m) => addMonths(m, -1))} />
+        <IconButton icon="right" tip="Next month" size={40} onPress={() => setMonth((m) => addMonths(m, 1))} />
       </View>
       <View style={{ flexDirection: 'row' }} aria-hidden>
         {weekDays(today, first).map((d) => (

@@ -5,6 +5,7 @@ import { Platform, Share as NativeShare, View, type ViewInstance } from 'react-n
 import { api, ApiError } from '@/data/api';
 import { placeOf } from '@/data/library';
 import { remote as remoteAt, useSession } from '@/data/session';
+import { useLive } from '@/lib/hooks';
 import { useLayout } from '@/lib/layout';
 import { Avatar } from '@/ui/Avatar';
 import { Button, LinkButton, Spinner } from '@/ui/Button';
@@ -74,7 +75,7 @@ function Share({ summary, close }: { summary: NotebookSummary; close: () => void
   const { user, own } = useSession();
   const me = place === 'own' ? own?.email : user?.email;
   const [sharing, setSharing] = useState<Sharing | null>(null);
-  const [email, setEmail] = useState('');
+  const [email, setEmail, typed] = useLive('');
   const [role, setRole] = useState<'editor' | 'viewer'>('editor');
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState('');
@@ -88,7 +89,7 @@ function Share({ summary, close }: { summary: NotebookSummary; close: () => void
   }, [place, summary.id]);
 
   const invite = async () => {
-    const address = email.trim();
+    const address = typed().trim();
     if (!/^\S+@\S+\.\S+$/.test(address)) return setProblem('Enter an email address, for example mika@example.com.');
     setBusy(true);
     setProblem('');

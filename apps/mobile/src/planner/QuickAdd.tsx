@@ -2,6 +2,7 @@ import { colors, dayLabel, planRepeatLabel, readPlan, saidMore, spanLabel, type 
 import { useImperativeHandle, useRef, useState, type Ref } from 'react';
 import { View, type TextInputInstance } from 'react-native';
 import { addToPlan } from '@/data/planner';
+import { useLive } from '@/lib/hooks';
 import { allowReminders } from '@/lib/reminders';
 import { IconButton } from '@/ui/Button';
 import { Input } from '@/ui/Field';
@@ -21,16 +22,21 @@ function understood(words: PlanWords, day: Day | null, today: Day): string {
 /** One line to plan something with. It understands days and times, and shows how before anything is added. */
 export function QuickAdd({ day, now, short, onAdded, onTyping, ref }: { day: Day | null; now: Now; /** There is only room for a short hint. */ short: boolean; onAdded: (item: PlanItem) => void; onTyping?: (typing: boolean) => void; ref?: Ref<{ focus: () => void }> }) {
   const field = useRef<TextInputInstance>(null);
-  const [text, setText] = useState('');
+  const [text, setText, typed] = useLive('');
   /** Somebody wants the words as they are. */
   const [plain, setPlain] = useState(false);
   useImperativeHandle(ref, () => ({ focus: () => field.current?.focus() }), []);
-  const words = readPlan(text, { ...now, day });
-  const more = !plain && saidMore(words) && words.title !== '';
+  /** What the words say apart from what to do, if they say something. */
+  const read = (line: string) => {
+    const words = readPlan(line, { ...now, day });
+    return !plain && saidMore(words) && words.title !== '' ? words : null;
+  };
+  const words = read(text);
 
   const add = () => {
-    if (!text.trim()) return;
-    const item = addToPlan(more ? words : { title: text.trim() }, day);
+    const title = typed().trim();
+    if (!title) return;
+    const item = addToPlan(read(title) ?? { title }, day);
     setText('');
     setPlain(false);
     onAdded(item);
@@ -67,7 +73,7 @@ export function QuickAdd({ day, now, short, onAdded, onTyping, ref }: { day: Day
           ) : null
         }
       />
-      {more ? (
+      {words ? (
         <View role="status" style={{ flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 8, marginTop: 8, marginLeft: 4, paddingLeft: 12, borderRadius: 11, backgroundColor: colors.mint, maxWidth: '100%' }}>
           <Icon name={words.repeat ? 'repeat' : words.minute === undefined ? 'calendar' : 'clock'} size={17} />
           <T size={15} line={21} style={{ flexShrink: 1, paddingVertical: 6 }}>

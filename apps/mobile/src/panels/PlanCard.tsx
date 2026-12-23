@@ -51,7 +51,7 @@ function Line({ item, was }: { item: PlanDraftItem; was: string | null }) {
 }
 
 /** What Pip suggests for the planner. Nothing is planned before somebody adds it. */
-export function PlanCard({ plan, added, onAdded, onShow }: { plan: PlanDraft; added: boolean; onAdded: (added: boolean) => void; onShow: (day: Day | null) => void }) {
+export function PlanCard({ plan, added, isAdded, onAdded, onShow }: { plan: PlanDraft; added: boolean; /** Also knows what is not drawn yet. */ isAdded: () => boolean; onAdded: (added: boolean) => void; onShow: (day: Day | null) => void }) {
   const { today } = useClock();
   const known = usePlanner((s) => s.items);
   const [all, setAll] = useState(false);
@@ -61,6 +61,7 @@ export function PlanCard({ plan, added, onAdded, onShow }: { plan: PlanDraft; ad
   let room = all || items.length <= SHOWN + 2 ? Infinity : SHOWN;
 
   const add = () => {
+    if (isAdded()) return;
     const undo = acceptPlan(plan);
     onAdded(true);
     toast(items.length === 1 ? `“${items[0]!.title}” is in your planner.` : `${items.length} things are in your planner.`, {

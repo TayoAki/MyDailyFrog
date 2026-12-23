@@ -26,6 +26,7 @@ import { Platform, ScrollView, View, type ScrollViewInstance, type ViewInstance 
 import { useLibrary } from '@/data/library';
 import { REMIND, savePlan, usePlanner, type PlanForm } from '@/data/planner';
 import { firstWeekday } from '@/lib/clock';
+import { useLive } from '@/lib/hooks';
 import { useLayout } from '@/lib/layout';
 import { openPage } from '@/lib/open';
 import { allowReminders, useReminderNote } from '@/lib/reminders';
@@ -67,18 +68,22 @@ const STEPS = Array.from({ length: 96 }, (_, i) => i * 15);
 const ROW = 40;
 
 function Times({ value, onPick }: { value: number | null; onPick: (minute: number | null) => void }) {
-  const [text, setText] = useState('');
+  const [text, setText, read] = useLive('');
   const list = useRef<ScrollViewInstance>(null);
   const words = text.trim();
   const typed = readTime(words);
   const rows = words ? (typed === undefined ? [] : [typed]) : [...new Set([...STEPS, ...(value === null ? [] : [value])])].sort((a, b) => a - b);
+  const done = () => {
+    const minute = readTime(read().trim());
+    if (minute !== undefined) onPick(minute);
+  };
   // The morning is where most plans start.
   const y = words ? 0 : Math.max(0, rows.indexOf(value ?? 8 * 60) * ROW - ROW);
   // Browsers do not know `contentOffset`.
   useEffect(() => list.current?.scrollTo({ y, animated: false }), [y]);
   return (
     <View style={{ padding: 8 }}>
-      <Input name="Type a time" placeholder="Type a time" value={text} onChangeText={setText} autoFocus={Platform.OS === 'web'} returnKeyType="done" onSubmitEditing={() => typed !== undefined && onPick(typed)} box={{ marginBottom: 6 }} />
+      <Input name="Type a time" placeholder="Type a time" value={text} onChangeText={setText} autoFocus={Platform.OS === 'web'} returnKeyType="done" onSubmitEditing={done} box={{ marginBottom: 6 }} />
       <ScrollView ref={list} style={{ height: 262 }} contentOffset={{ x: 0, y }} keyboardShouldPersistTaps="handled">
         {words ? null : <Time label="Any time" on={value === null} onPress={() => onPick(null)} />}
         {rows.map((minute) => (
@@ -169,22 +174,25 @@ function PlanDialog({ entry, start, onDone }: { entry: PlanEntry | null; start: 
   // It may have been changed on another device since it was drawn.
   const item = usePlanner((s) => (entry ? (s.items.get(entry.item.id) ?? entry.item) : null));
   const day = item?.repeat ? (entry?.day ?? null) : null;
-  const [form, setForm] = useState<PlanForm>(() => (item ? formOf(item) : { ...NEW, date: today, ...first }));
+  const [form, setForm, read] = useLive<PlanForm>(item ? formOf(item) : { ...NEW, date: today, ...first });
+  const saved = useRef(false);
   const [only, setOnly] = useState(false);
   const notebooks = useLibrary((s) => s.items);
   const note = useReminderNote();
-  const set = (change: Partial<PlanForm>) => setForm((f) => ({ ...f, ...change }));
+  const set = (change: Partial<PlanForm>) => setForm({ ...read(), ...change });
   const { date, minute, length, repeat, remind } = form;
   const timed = date !== null && minute !== null;
   const ready = form.title.trim() !== '';
   const notebook = notebooks.find((n) => n.id === form.notebookId);
 
   const save = () => {
-    if (!ready) return;
-    const { item: saved } = savePlan(tidy(form), item, only ? day : null);
+    const next = tidy(read());
+    if (!next.title || saved.current) return;
+    saved.current = true;
+    const { item: kept } = savePlan(next, item, only ? day : null);
     onDone();
-    onSaved?.(saved);
-    if (saved.remind !== null && saved.remind !== item?.remind) void allowReminders();
+    onSaved?.(kept);
+    if (kept.remind !== null && kept.remind !== item?.remind) void allowReminders();
   };
   const setTime = (next: number | null) =>
     // Something with a time is an appointment, and somebody wants to hear about it. Both can be changed.

@@ -6,6 +6,7 @@ import { signInWithGoogle } from '@/data/google';
 import { deviceName } from '@/data/library';
 import { refreshConfig, remote, setBase, signIn, useSession } from '@/data/session';
 import { serverAddress } from '@/lib/address';
+import { useLive } from '@/lib/hooks';
 import { useInsets } from '@/lib/insets';
 import { useCovered } from '@/lib/keyboard';
 import { useLayout } from '@/lib/layout';
@@ -27,11 +28,11 @@ export function SignIn({ note, onSkip }: { note?: string; onSkip?: () => void })
   const config = useSession((s) => s.config);
   const base = useSession((s) => s.base);
   const [step, setStep] = useState<Step>('email');
-  const [email, setEmail] = useState('');
-  const [code, setCode] = useState('');
+  const [email, setEmail, typedEmail] = useLive('');
+  const [code, setCode, typedCode] = useLive('');
   const [devCode, setDevCode] = useState<string | null>(null);
-  const [address, setAddress] = useState(base);
-  const [busy, setBusy] = useState<'google' | 'email' | 'code' | 'server' | null>(null);
+  const [address, setAddress, typedAddress] = useLive(base);
+  const [busy, setBusy, doing] = useLive<'google' | 'email' | 'code' | 'server' | null>(null);
   const [problem, setProblem] = useState('');
   const [reachable, setReachable] = useState(true);
   const tried = useRef('');
@@ -70,7 +71,9 @@ export function SignIn({ note, onSkip }: { note?: string; onSkip?: () => void })
   };
 
   const sendCode = () => {
-    const address = email.trim();
+    // Only the last code works, so pressing Enter twice must not send two.
+    if (doing() === 'email') return;
+    const address = typedEmail().trim();
     if (!/^\S+@\S+\.\S+$/.test(address)) {
       setProblem('Enter your email address, for example jules@example.com.');
       return;
@@ -95,11 +98,11 @@ export function SignIn({ note, onSkip }: { note?: string; onSkip?: () => void })
 
   const verifyAgain = () => {
     tried.current = '';
-    verify(code);
+    verify(typedCode());
   };
 
   const changeServer = () => {
-    const to = serverAddress(address);
+    const to = serverAddress(typedAddress());
     if ('problem' in to) return setProblem(to.problem);
     void attempt('server', async () => {
       await setBase(to.base);

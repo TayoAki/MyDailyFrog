@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { call, OWN, PHONE, scenario, until } from './helpers.mjs';
+import { APP, call, OWN, PHONE, scenario, until } from './helpers.mjs';
 
 scenario('someone new signs in and finds a first notebook', async (join) => {
   const maya = await join('maya');
@@ -18,6 +18,28 @@ scenario('someone new signs in and finds a first notebook', async (join) => {
   await maya.item('Sign out').click();
   await maya.page.getByPlaceholder('Email address').waitFor();
   assert.equal(await maya.token(), null);
+});
+
+scenario('pressing Enter twice sends one code, because only the last one works', async (join) => {
+  const rey = await join('rey');
+  const { page } = rey;
+  let codes = 0;
+  page.on('request', (r) => (codes += r.url().endsWith('/api/auth/email') ? 1 : 0));
+  await page.route('**/api/auth/email', async (route) => {
+    await page.waitForTimeout(300);
+    await route.continue();
+  });
+  await page.goto(APP);
+  await page.getByPlaceholder('Email address').fill(rey.email);
+  await page.keyboard.press('Enter');
+  await page.keyboard.press('Enter');
+  await page.getByText(/Your code is \d{6}/).waitFor();
+  assert.equal(codes, 1);
+  // A new one can still be asked for.
+  const second = page.waitForResponse('**/api/auth/email');
+  await rey.button('Send a new code').click();
+  assert.equal((await second).status(), 200);
+  assert.equal(codes, 2);
 });
 
 scenario('a notebook is made, found, starred, thrown away and brought back', async (join) => {

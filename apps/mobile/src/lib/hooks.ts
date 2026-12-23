@@ -22,6 +22,21 @@ export function useSettled<T>(value: T, ms: number): T {
   return settled;
 }
 
+/**
+ * State that a handler can read before it is drawn. When a phone is busy, the last letter and the press on "Done" arrive
+ * in one go. What was drawn last does not know that letter yet, and `read` does.
+ */
+export function useLive<T>(first: T): [value: T, set: (value: T) => void, read: () => T] {
+  const [value, setValue] = useState(first);
+  const latest = useRef(value);
+  const set = useCallback((next: T) => {
+    latest.current = next;
+    setValue(next);
+  }, []);
+  const read = useCallback(() => latest.current, []);
+  return [value, set, read];
+}
+
 /** Names the tab of the browser while a screen is in front. */
 export function useTitle(title: string): void {
   useFocusEffect(

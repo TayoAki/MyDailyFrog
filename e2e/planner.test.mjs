@@ -242,10 +242,12 @@ scenario('planning goes on without a connection, and other devices catch up', as
   await openPlanner(laptop);
   await box(laptop, 'Pack the bag').waitFor();
 
+  const before = await box(phone, 'Pack the bag').boundingBox();
   await phone.context.setOffline(true);
   await add(phone, 'Find the passport');
-  await box(phone, 'Pack the bag').tap();
   await phone.page.getByText(/^You are offline/).waitFor();
+  assert.deepEqual(await box(phone, 'Pack the bag').boundingBox(), before, 'nothing moves away from a finger that is about to press it');
+  await box(phone, 'Pack the bag').tap();
   await laptop.button('Edit Pack the bag').click();
   await laptop.page.getByRole('textbox', { name: 'What do you want to do?' }).fill('Pack both bags');
   await laptop.button('Save').click();
@@ -327,6 +329,57 @@ scenario('what lands out of sight is announced, with a way to it', async (join) 
   await lou.button('Show').tap();
   const row = box(lou, 'Water the cactus');
   await until(async () => (await row.boundingBox()).y < 600, 'the list to scroll there');
+});
+
+/** A busy phone hands over several taps in one go and draws afterwards. */
+const tap = (button, times) =>
+  button.evaluate((el, n) => {
+    while (n--) el.click();
+  }, times);
+
+scenario('quick taps on an arrow all count', async (join) => {
+  const lou = await join('lou', WEDNESDAY);
+  const { page } = lou;
+  await openPlanner(lou);
+  await tap(lou.button('Next day'), 3);
+  await heading(lou, /^Saturday, March 7/);
+  await tap(lou.button('Previous day'), 4);
+  await heading(lou, /^Yesterday, Tuesday, March 3/);
+  await page.getByRole('radio', { name: 'Week' }).click();
+  await tap(lou.button('Next week'), 2);
+  await heading(lou, /^In 2 weeks/);
+  await page.getByRole('radio', { name: 'Month' }).click();
+  await tap(lou.button('Next month'), 2);
+  await heading(lou, /^May, 2026/);
+
+  await page.getByRole('radio', { name: 'Day' }).click();
+  await lou.button('Add something at 1:00 PM').click();
+  await lou.button(/^Day: /).click();
+  await tap(lou.button('Next month'), 3);
+  await page.getByText('August 2026').waitFor();
+});
+
+scenario('pressing twice adds one thing, and one Undo brings back what was deleted', async (join) => {
+  const kim = await join('kim', WEDNESDAY);
+  await openPlanner(kim);
+  await field(kim).fill('Buy stamps');
+  await tap(kim.button('Add'), 2);
+  await box(kim, 'Buy stamps').waitFor();
+  await kim.button('Add something at 1:00 PM').click();
+  await kim.page.getByRole('textbox', { name: 'What do you want to do?' }).fill('Call with Ada');
+  await tap(kim.button('Add'), 2);
+  await kim.button(/^Edit Call with Ada/).waitFor();
+  await planned(kim, (p) => p['Buy stamps'] && p['Call with Ada']);
+
+  await kim.button('Options for Buy stamps').click();
+  await tap(kim.item('Delete'), 2);
+  await box(kim, 'Buy stamps').waitFor({ state: 'detached' });
+  await planned(kim, (p) => !p['Buy stamps']);
+  await kim.button('Undo').click();
+  await box(kim, 'Buy stamps').waitFor();
+  let titles = [];
+  await planned(kim, (p, items) => (titles = items.map((i) => i.title)) && p['Buy stamps']);
+  assert.deepEqual(titles.sort(), ['Buy stamps', 'Call with Ada']);
 });
 
 scenario('a reminder comes up in time, wherever somebody is in the app', async (join) => {

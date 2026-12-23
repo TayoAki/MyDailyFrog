@@ -192,6 +192,11 @@ export class Chat {
     this.store.setState((s) => ({ files: s.files.filter((f) => f.id !== id) }));
   }
 
+  /** Whether it is on a page or in the planner by now, which may not be drawn yet. */
+  taken(message: Id, what: 'added' | 'planned'): boolean {
+    return this.state.messages?.find((m) => m.id === message)?.[what] ?? false;
+  }
+
   /** Remembers that a draft was put on a page, or a plan in the planner. */
   markTaken(message: Id, what: 'added' | 'planned', taken = true): void {
     const { messages } = this.state;

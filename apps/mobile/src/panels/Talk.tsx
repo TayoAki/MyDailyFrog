@@ -199,13 +199,15 @@ const Answer = memo(function Answer({ message, question, chat, room, put, onShow
   const offer = draft ?? (sources.length && message.text ? citation(question, message) : null);
   const label = draft ? (draft.placement === 'new_page' ? 'Add as a new page' : 'Add to page') : 'Insert with citation';
   const add = () => {
+    // Pressed twice before "Added" was drawn. That does not mean twice.
+    if (chat.taken(message.id, 'added') !== added) return;
     chat.markTaken(message.id, 'added');
     put!(offer!);
   };
   return (
     <View style={{ marginBottom: 34 }}>
       <Said label={message.mode === 'research' ? 'Research complete' : 'Pip'} text={message.text} />
-      {plan ? <PlanCard plan={plan} added={message.planned} onAdded={(on) => chat.markTaken(message.id, 'planned', on)} onShow={onShowPlan} /> : null}
+      {plan ? <PlanCard plan={plan} added={message.planned} isAdded={() => chat.taken(message.id, 'planned')} onAdded={(on) => chat.markTaken(message.id, 'planned', on)} onShow={onShowPlan} /> : null}
       {draft ? (
         <View style={{ marginTop: plan ? 18 : 0 }}>
           <DraftCard draft={draft} width={room} add={put ? { label, run: add } : null} />

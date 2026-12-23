@@ -2,6 +2,7 @@ import { colors } from '@frog/core';
 import { useState, type ReactNode } from 'react';
 import { ScrollView, View } from 'react-native';
 import { ApiError } from '@/data/api';
+import { useLive } from '@/lib/hooks';
 import { useLayout } from '@/lib/layout';
 import { Button, IconButton } from './Button';
 import { Input, Problem } from './Field';
@@ -39,10 +40,11 @@ export function Dialog({ title, onClose, width = 616, height, children, footer, 
 }
 
 function Confirm({ title, body, action, danger, typed, onDone, run }: { title: string; body: string; action: string; danger?: boolean; typed?: { label: string; expect: string }; onDone: () => void; run: () => Promise<unknown> | void }) {
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy, working] = useLive(false);
   const [problem, setProblem] = useState('');
   const [text, setText] = useState('');
   const go = async () => {
+    if (working()) return;
     setBusy(true);
     setProblem('');
     try {
@@ -78,14 +80,15 @@ export function confirm(options: { title: string; body: string; action: string; 
 }
 
 function Ask({ title, label, value, action, onDone, run, max }: { title: string; label: string; value: string; action: string; max: number; onDone: () => void; run: (text: string) => Promise<unknown> | void }) {
-  const [text, setText] = useState(value);
-  const [busy, setBusy] = useState(false);
+  const [text, setText, typed] = useLive(value);
+  const [busy, setBusy, working] = useLive(false);
   const [problem, setProblem] = useState('');
   const go = async () => {
-    if (!text.trim() || busy) return;
+    const words = typed().trim();
+    if (!words || working()) return;
     setBusy(true);
     try {
-      await run(text.trim());
+      await run(words);
       onDone();
     } catch (error) {
       setBusy(false);

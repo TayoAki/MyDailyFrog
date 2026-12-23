@@ -23,7 +23,7 @@ import { Press } from '@/ui/Press';
 import { T } from '@/ui/Text';
 import { AccountButton } from './AccountButton';
 import { openNotebookMenu } from './notebookMenu';
-import { BottomNav, TopBar } from './TopBar';
+import { BottomNav, LIST_END, Notice, TopBar } from './TopBar';
 
 type Tab = 'all' | 'favorites' | 'trash';
 type Sort = 'edited' | 'created' | 'title';
@@ -308,14 +308,6 @@ export function Shelf() {
         </View>
         <Pip size={compact ? 92 : 164} />
       </View>
-      {offline || ownProblem ? (
-        <View role="status" style={{ flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: '#fff4d6', borderRadius: 13, paddingHorizontal: 16, paddingVertical: 11, marginTop: 12 }}>
-          <Icon name={offline ? 'cloud' : 'server'} size={20} />
-          <T size={15} line={21} style={{ flex: 1 }}>
-            {offline ? 'You are offline. Recent notebooks still open, and changes are sent when you are back.' : `Your own server has a problem: ${ownProblem}`}
-          </T>
-        </View>
-      ) : null}
       <View style={{ height: compact ? 20 : 14 }} />
       <Tabs tab={tab} onTab={setTab} sort={sort} onSort={setSort} compact={compact} counts={{ all: alive.length, favorites: alive.filter((n) => n.favorite).length, trash: 0 }} />
     </View>
@@ -324,31 +316,38 @@ export function Shelf() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.shelf }}>
       {header}
-      <FlatList
-        key={columns}
-        data={loaded ? shown : []}
-        keyExtractor={(n) => n.id}
-        numColumns={columns}
-        // Rows. As many as fit on a screen come first, so the shelf is there sooner.
-        initialNumToRender={3}
-        maxToRenderPerBatch={3}
-        columnWrapperStyle={{ gap: pitch }}
-        renderItem={({ item }) => <Card item={item} width={cover} now={now} />}
-        ListHeaderComponent={hero}
-        ListEmptyComponent={!loaded ? <Spinner label="Opening your shelf…" /> : q && (found.length || hits.q !== q) ? undefined : <Empty tab={tab} query={q} />}
-        contentContainerStyle={{ paddingHorizontal: side, paddingBottom: 40 + (wide ? insets.bottom : 0) }}
-        keyboardShouldPersistTaps="handled"
-        keyboardDismissMode={DISMISS_KEYBOARD}
-        refreshControl={
-          <RefreshControl
-            refreshing={pulling}
-            onRefresh={() => {
-              setPulling(true);
-              void refreshShelf().finally(() => setPulling(false));
-            }}
-          />
-        }
-      />
+      <View style={{ flex: 1 }}>
+        <FlatList
+          key={columns}
+          data={loaded ? shown : []}
+          keyExtractor={(n) => n.id}
+          numColumns={columns}
+          // Rows. As many as fit on a screen come first, so the shelf is there sooner.
+          initialNumToRender={3}
+          maxToRenderPerBatch={3}
+          columnWrapperStyle={{ gap: pitch }}
+          renderItem={({ item }) => <Card item={item} width={cover} now={now} />}
+          ListHeaderComponent={hero}
+          ListEmptyComponent={!loaded ? <Spinner label="Opening your shelf…" /> : q && (found.length || hits.q !== q) ? undefined : <Empty tab={tab} query={q} />}
+          contentContainerStyle={{ paddingHorizontal: side, paddingBottom: LIST_END + (wide ? insets.bottom : 0) }}
+          keyboardShouldPersistTaps="handled"
+          keyboardDismissMode={DISMISS_KEYBOARD}
+          refreshControl={
+            <RefreshControl
+              refreshing={pulling}
+              onRefresh={() => {
+                setPulling(true);
+                void refreshShelf().finally(() => setPulling(false));
+              }}
+            />
+          }
+        />
+        {offline ? (
+          <Notice icon="cloud">You are offline. Recent notebooks still open.</Notice>
+        ) : ownProblem ? (
+          <Notice icon="server">{`Your own server has a problem: ${ownProblem}`}</Notice>
+        ) : null}
+      </View>
       <BottomNav at="shelf" />
     </View>
   );
