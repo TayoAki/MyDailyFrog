@@ -17,6 +17,12 @@
       "@/voice/microphone": [
         "./fakes/microphone.ts"
       ],
+      "react-native": [
+        "./fakes/react-native.ts"
+      ],
+      "@react-native-community/netinfo": [
+        "./fakes/netinfo.ts"
+      ],
       "@shopify/react-native-skia": [
         "./fakes/skia.ts"
       ],

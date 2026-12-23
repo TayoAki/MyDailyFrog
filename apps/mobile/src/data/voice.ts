@@ -2,7 +2,7 @@ import { newId, type Id, type VoiceLine, type VoiceNote } from '@frog/core';
 import { createStore } from 'zustand/vanilla';
 import { dropSpeech, keepSpeech, readSpeech } from '@/data/files';
 import { onSession } from '@/data/session';
-import { load, save } from '@/lib/kv';
+import { keys, load, save } from '@/lib/kv';
 import { openMicrophone, type Microphone } from '@/voice/microphone';
 import { Speech, wav, type Piece } from '@/voice/speech';
 import { api, ApiError } from './api';
@@ -143,6 +143,13 @@ export class Voice {
     if (this.state.kept.length) this.run();
   }
 
+  /** The connection may be back. What is on its way could still fail. */
+  async askAgain(): Promise<void> {
+    await this.running;
+    this.failures = 0;
+    await this.resume();
+  }
+
   // Recording
 
   /** Starts a recording, or goes on with the paused one. */
@@ -273,7 +280,7 @@ export class Voice {
     const { remote, id: notebook } = this.notebook;
     if (!this.known.has(job.id)) {
       // The page it belongs to has to be there first.
-      if (this.notebook.unsent) await this.notebook.sync();
+      await this.notebook.send();
       await api.startVoice(remote, notebook, { id: job.id, pageId: job.pageId, language: job.language });
       this.known.add(job.id);
       return;
@@ -308,7 +315,9 @@ export class Voice {
   private recover(error: unknown, job: Kept): boolean {
     if (!(error instanceof ApiError)) console.error(error);
     const { status, code } = error instanceof ApiError ? error : { status: 500, code: 'failed' };
-    if (status === 404) {
+    // A new notebook may not have reached the server yet.
+    const early = this.notebook.unsent && this.notebook.state.status !== 'missing';
+    if (status === 404 && !early) {
       // The notebook or the note was deleted, so there is nowhere to write it.
       if (this.state.take === job.id) {
         this.speech = null;
@@ -388,6 +397,19 @@ export function voiceOf(notebook: Notebook): Voice {
 /** Ends the recording in a notebook that is being closed. The rest is sent in the background. */
 export async function leaveVoice(notebook: Id): Promise<boolean> {
   return Boolean(await voices.get(notebook)?.finish());
+}
+
+/** The connection may be back, so nothing waits any longer. */
+export const wakeVoices = (): void => voices.forEach((voice) => void voice.askAgain());
+
+/** Notebooks with speech on this device that has not been written down yet. */
+export async function unwritten(): Promise<Id[]> {
+  const out: Id[] = [];
+  for (const key of await keys('nb/')) {
+    const [, id, part, more] = key.split('/');
+    if (part === 'voice' && !more && (await load<Kept[]>(key))?.length) out.push(id!);
+  }
+  return out;
 }
 
 onSession((event) => {

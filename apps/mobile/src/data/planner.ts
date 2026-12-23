@@ -65,6 +65,8 @@ export async function openPlanner(place: Place): Promise<void> {
 }
 
 export const syncPlanner = (place: Place): Promise<void> => books.get(place)?.sync() ?? Promise.resolve();
+/** The same after what is on its way, which could still fail, or bring what was there before. */
+export const refreshPlanner = (place: Place): Promise<void> => books.get(place)?.askAgain() ?? Promise.resolve();
 export const pokePlanner = (place: Place, rev: number): void => books.get(place)?.poke(rev);
 export const leavePlanners = (last: boolean): void => books.forEach((book) => book.leave(last));
 
@@ -79,16 +81,16 @@ export async function closePlanners(): Promise<void> {
 /** After somebody disconnected their own server. Everything stays there. */
 export async function forgetPlanner(place: Place): Promise<void> {
   const book = books.get(place);
-  if (book?.unsent) await book.sync();
   await book?.close();
   books.delete(place);
   show();
   await drop(await keys(`plan/${place}/`));
 }
 
-export const plannerUnsent = (): boolean => [...books.values()].some((book) => book.unsent);
+const booksOf = (place?: Place): PlanBook[] => [...books].flatMap(([at, book]) => (!place || at === place ? [book] : []));
+export const plannerUnsent = (place?: Place): boolean => booksOf(place).some((book) => book.unsent);
 /** Sends what has not reached the server yet. */
-export const sendPlans = (): Promise<unknown> => Promise.all([...books.values()].map((book) => (book.unsent ? book.sync() : undefined)));
+export const sendPlans = (place?: Place): Promise<unknown> => Promise.all(booksOf(place).map((book) => book.send()));
 
 /** Like new notebooks, new plans go to somebody's own server when one is connected. */
 export function homeBook(): PlanBook | null {

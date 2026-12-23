@@ -40,6 +40,17 @@ only *what* changed and always sends the latest version; per page and element th
 raises the notebook's `rev` with every change and sends it over the socket (`LiveEvent` in `core/src/api.ts`); devices
 then pull `changes?since=rev`. A change of rights does not raise `rev`, it has its own event (`access`).
 
+A notebook that was closed stays in `open` (`data/library.ts`) until its edits are sent. A request that is on its way may
+have left before the last edit, or before the connection was back. So `sync()` alone is rarely what you want, here and in
+`PlanBook`:
+
+- `send()` before something needs the last edits on the server, such as an export or a question to Pip. From the shelf that
+  is `sendNotebook(id)`. Where the notebook only has to exist, such as for sharing, `introduce(id)` does not wait for pictures.
+- `askAgain()` when the connection may be back, or the rights may have changed.
+- Requests that the app repeats by itself are marked `again` in `api.ts`. When the network was gone, `hangUp` ends them,
+  because everything behind them would wait for an answer that never comes.
+- Before something is taken off the device (`leftHere` in `dialogs/account.tsx`), it sends what is left, and asks when that fails.
+
 Pictures are files with an id of their own. `data/files.ts` keeps those that were not sent yet, and copies of the others.
 Phones also fetch recent notebooks before somebody opens them (`fetchAhead` in `data/library.ts`). After signing out,
 nothing of that may be stored anymore.

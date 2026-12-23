@@ -148,6 +148,21 @@ describe('when the app goes away', () => {
     assert.deepEqual(titles(await device()), ['Lock the door']);
   });
 
+  it('also sends what was planned while the last request was on its way', async (t) => {
+    const phone = await device();
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    phone.put([thing('Lock the door')]);
+    onSend = () => {
+      onSend = null;
+      phone.put([thing('Water the plants')]);
+      phone.leave(false);
+    };
+    void phone.sync();
+    await answered(() => !phone.unsent);
+    t.mock.timers.reset();
+    assert.deepEqual(titles(await device()), ['Lock the door', 'Water the plants']);
+  });
+
   it('sends the last change from a tab that is closed, and again the next time, because nobody heard the answer', async () => {
     const laptop = await device();
     const phone = await device();
@@ -185,6 +200,17 @@ describe('without a connection', () => {
     await again.sync();
     assert.equal(again.saving, 'saved');
     assert.deepEqual(titles(await device()), ['On the train', 'Someday']);
+  });
+
+  it('sends the next change right away, however long the last tries have failed', async () => {
+    const phone = await device();
+    offline = true;
+    phone.put([thing('On the train')]);
+    for (let i = 0; i < 6; i++) await phone.sync();
+    offline = false;
+    phone.put([thing('At the station')]);
+    for (let i = 0; i < 100 && phone.unsent; i++) await new Promise((resolve) => setTimeout(resolve, 20));
+    assert.equal(phone.saving, 'saved');
   });
 
   it('stores a change again when the device could not the first time', async () => {

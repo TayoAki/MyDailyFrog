@@ -3,7 +3,7 @@ import * as Clipboard from 'expo-clipboard';
 import { useEffect, useRef, useState } from 'react';
 import { Platform, Share as NativeShare, View, type ViewInstance } from 'react-native';
 import { api, ApiError } from '@/data/api';
-import { placeOf } from '@/data/library';
+import { introduce, placeOf } from '@/data/library';
 import { remote as remoteAt, useSession } from '@/data/session';
 import { useLive } from '@/lib/hooks';
 import { useLayout } from '@/lib/layout';
@@ -77,7 +77,7 @@ function Share({ summary, close }: { summary: NotebookSummary; close: () => void
   const [sharing, setSharing] = useState<Sharing | null>(null);
   const [email, setEmail, typed] = useLive('');
   const [role, setRole] = useState<'editor' | 'viewer'>('editor');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy, working] = useLive(false);
   const [problem, setProblem] = useState('');
   const [failed, setFailed] = useState('');
   const mine = sharing?.role === 'owner';
@@ -85,10 +85,13 @@ function Share({ summary, close }: { summary: NotebookSummary; close: () => void
   const url = sharing?.link.token && sharing.link.access !== 'off' ? `${Platform.OS === 'web' && place === 'cloud' ? location.origin : r.base}/s/${sharing.link.token}` : null;
 
   useEffect(() => {
-    api.sharing(remoteAt(place), summary.id).then(setSharing, (e: unknown) => setFailed(e instanceof ApiError ? e.message : 'Something went wrong.'));
+    introduce(summary.id)
+      .then(() => api.sharing(remoteAt(place), summary.id))
+      .then(setSharing, (e: unknown) => setFailed(e instanceof ApiError ? e.message : 'Something went wrong.'));
   }, [place, summary.id]);
 
   const invite = async () => {
+    if (working()) return;
     const address = typed().trim();
     if (!/^\S+@\S+\.\S+$/.test(address)) return setProblem('Enter an email address, for example mika@example.com.');
     setBusy(true);

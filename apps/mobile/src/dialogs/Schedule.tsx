@@ -115,7 +115,7 @@ function Form({ start, others, onList, onDone }: { start: Start; others: number;
       const input = { task: typed().trim(), timing, pageId: at === -1 ? null : pageId, notify };
       // The browser or phone asks for permission here, right after the person wanted to be told.
       if (notify) await allowNotifications().catch(() => false);
-      if (notebook.unsent) await notebook.sync();
+      await notebook.send();
       const saved = editing ? await api.updateSchedule(r, editing.id, input) : await api.addSchedule(r, notebookId, input);
       onDone();
       toast(saved.nextRunAt ? `Saved. Pip starts ${whenLabel(saved.nextRunAt).replace(/^To/, 'to').replace(/^(?=[A-Z])/, 'on ')}.` : 'Saved.');

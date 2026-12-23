@@ -14,6 +14,14 @@ scenario('someone new signs in and finds a first notebook', async (join) => {
   await maya.page.reload();
   await maya.page.getByTestId('paper').waitFor();
   await maya.button('Back to the shelf').click();
+
+  await maya.button('Options for Plant biology').click();
+  await maya.item('Rename').click();
+  await maya.page.getByRole('textbox', { name: 'Notebook name' }).fill('Botany');
+  await maya.button('Rename').click();
+  await maya.button(/^Botany/).waitFor();
+  await until(async () => (await maya.call('GET', '/notebooks')).notebooks.some((n) => n.title === 'Botany'), 'the server to know the new name');
+
   await maya.button('Your account').click();
   await maya.item('Sign out').click();
   await maya.page.getByPlaceholder('Email address').waitFor();
@@ -102,7 +110,30 @@ scenario('new notebooks can be kept on a server of one’s own', async (join) =>
   await sam.page.getByTestId('paper').waitFor();
   await until(async () => (await call(OWN.token, 'GET', '/notebooks', undefined, OWN.url)).notebooks.some((n) => n.title === 'At home'), 'the notebook to be on the own server');
   assert.ok(!(await sam.call('GET', '/notebooks')).notebooks.some((n) => n.title === 'At home'), 'and not in the cloud');
-}, { allow: /status of 401/ });
+
+  // It cannot be reached while something new is written, so disconnecting would lose that.
+  await sam.settled();
+  await sam.page.route(`${OWN.url}/**`, (route) => route.abort('internetdisconnected'));
+  await sam.page.keyboard.press('p');
+  await sam.drag([300, 300], [500, 400]);
+  await sam.button('Back to the shelf').click();
+  await sam.button('Your account').click();
+  await sam.item('Settings').click();
+  await sam.button('Manage your own server').click();
+  await sam.button('Disconnect').click();
+  await sam.page.getByText(/^Changes to one notebook have not reached your server yet\./).waitFor();
+  await sam.button('Cancel').click();
+  await sam.page.unroute(`${OWN.url}/**`);
+  await sam.button('Disconnect').click();
+  await sam.page.getByText(/^Its notebooks stay there/).waitFor();
+  await sam.page.getByRole('button', { name: 'Disconnect' }).last().click();
+  await sam.button('Connect your own server').waitFor();
+  await sam.button('Done').click();
+  await until(async () => !(await sam.button(/^At home/).isVisible()), 'the notebook to leave the shelf');
+  const { notebooks } = await call(OWN.token, 'GET', '/notebooks', undefined, OWN.url);
+  const { elements } = await call(OWN.token, 'GET', `/notebooks/${notebooks.find((n) => n.title === 'At home').id}/changes?since=0`, undefined, OWN.url);
+  assert.equal(elements.length, 1, 'the line went there first');
+}, { allow: /status of 401|ERR_INTERNET_DISCONNECTED|WebSocket/ });
 
 scenario('the shelf works on a phone', async (join) => {
   const lee = await join('lee', PHONE);

@@ -2,7 +2,7 @@ import { colors } from '@frog/core';
 import { useState } from 'react';
 import { View } from 'react-native';
 import { ApiError } from '@/data/api';
-import { connectOwn, disconnectOwn, useLibrary } from '@/data/library';
+import { connectOwn, disconnectOwn, sameServer, useLibrary } from '@/data/library';
 import { testServer, useSession, type OwnServer } from '@/data/session';
 import { serverAddress } from '@/lib/address';
 import { useLive } from '@/lib/hooks';
@@ -12,6 +12,7 @@ import { Input, Label, Problem } from '@/ui/Field';
 import { Icon } from '@/ui/Icon';
 import { openDialog, toast } from '@/ui/overlay';
 import { T } from '@/ui/Text';
+import { leftHere } from './account';
 
 function Server({ close }: { close: () => void }) {
   const own = useSession((s) => s.own);
@@ -20,11 +21,12 @@ function Server({ close }: { close: () => void }) {
   const [address, setAddress, typedAddress] = useLive(own?.base ?? '');
   const [token, setToken, typedToken] = useLive(own?.token ?? '');
   const [tested, setTested] = useState<{ own: OwnServer; notebooks: number } | null>(null);
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy, working] = useLive(false);
   const [problem, setProblem] = useState('');
   const changed = !own || address.trim().replace(/\/+$/, '') !== own.base || token.trim() !== own.token;
 
   const test = async () => {
+    if (working()) return;
     const to = serverAddress(typedAddress());
     const secret = typedToken().trim();
     if ('problem' in to) return setProblem(to.problem);
@@ -44,11 +46,42 @@ function Server({ close }: { close: () => void }) {
   };
 
   const connect = async () => {
-    if (!tested) return;
+    if (!tested || working()) return;
     setBusy(true);
-    await connectOwn(tested.own);
-    close();
-    toast('New notebooks will be kept on your own server.');
+    const run = async () => {
+      await connectOwn(tested.own);
+      close();
+      toast('New notebooks will be kept on your own server.');
+    };
+    const left = own && !sameServer(own, tested.own) ? await leftHere('own') : '';
+    if (!left) return run();
+    setBusy(false);
+    confirm({
+      title: 'Change servers anyway?',
+      body: `Changes to ${left} have not reached your old server yet. Changing removes them from this device for good.`,
+      action: 'Change',
+      danger: true,
+      run,
+    });
+  };
+
+  const disconnect = async () => {
+    if (working()) return;
+    setBusy(true);
+    const left = await leftHere('own');
+    setBusy(false);
+    confirm({
+      title: left ? 'Disconnect anyway?' : 'Disconnect your server?',
+      body: left
+        ? `Changes to ${left} have not reached your server yet. Disconnecting removes them from this device for good.`
+        : 'Its notebooks stay there and leave this shelf until you connect again. New notebooks go to the My Daily Frog cloud.',
+      action: 'Disconnect',
+      danger: Boolean(left),
+      run: async () => {
+        await disconnectOwn();
+        close();
+      },
+    });
   };
 
   const edit = (set: (value: string) => void) => (value: string) => {
@@ -64,20 +97,7 @@ function Server({ close }: { close: () => void }) {
       footer={
         <>
           {own && !changed ? (
-            <Button
-              label="Disconnect"
-              onPress={() =>
-                confirm({
-                  title: 'Disconnect your server?',
-                  body: 'Its notebooks stay there and leave this shelf until you connect again. New notebooks go to the My Daily Frog cloud.',
-                  action: 'Disconnect',
-                  run: async () => {
-                    await disconnectOwn();
-                    close();
-                  },
-                })
-              }
-            />
+            <Button label="Disconnect" disabled={busy} onPress={disconnect} />
           ) : (
             <Button label="Cancel" onPress={close} />
           )}

@@ -67,20 +67,26 @@ export class Live {
     this.sendWatch();
   }
 
-  /** The app came back to the front, or the network did. */
-  wake(): void {
-    if (this.stopped || this.ws) return;
-    if (this.timer) clearTimeout(this.timer);
+  /** The app came back to the front, or the network did. After the network was `gone`, nothing says whether the line is still good. */
+  wake(gone: boolean): void {
+    if (this.stopped) return;
     this.failures = 0;
+    if (this.ws && !gone) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.hangUp();
     this.connect();
+  }
+
+  private hangUp(): void {
+    const ws = this.ws;
+    this.ws = null;
+    this.connected = false;
+    ws?.close();
   }
 
   stop(): void {
     this.stopped = true;
     if (this.timer) clearTimeout(this.timer);
-    const ws = this.ws;
-    this.ws = null;
-    this.connected = false;
-    ws?.close();
+    this.hangUp();
   }
 }

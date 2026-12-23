@@ -48,6 +48,7 @@ export class PlanBook {
   private diskWork: Promise<void> = Promise.resolve();
 
   private syncTimer: ReturnType<typeof setTimeout> | null = null;
+  private syncAt = 0;
   private syncing: Promise<void> | null = null;
   private failures = 0;
   private batch = MAX_OPS;
@@ -152,8 +153,13 @@ export class PlanBook {
 
   // Sync
 
+  /** Asks the server after so long, or earlier if that was the plan. */
   private schedule(ms: number): void {
-    if (!this.closed) this.syncTimer ??= setTimeout(() => void this.sync(), ms);
+    const at = Date.now() + ms;
+    if (this.closed || (this.syncTimer && this.syncAt <= at)) return;
+    if (this.syncTimer) clearTimeout(this.syncTimer);
+    this.syncAt = at;
+    this.syncTimer = setTimeout(() => void this.sync(), ms);
   }
 
   /** The server has something newer than this device. */
@@ -161,7 +167,21 @@ export class PlanBook {
     if (rev > this.rev) void (this.syncing ?? Promise.resolve()).then(() => (rev > this.rev ? this.sync() : undefined));
   }
 
-  /** Sends and fetches everything. Resolves when done, also when it failed. */
+  /** The connection may be back. What is on its way could still fail, or bring what was there before. */
+  async askAgain(): Promise<void> {
+    await this.syncing;
+    this.failures = 0;
+    await this.sync();
+  }
+
+  /** Makes sure that the server knows the last change. What is on its way may have left before it. Resolves when done, also when it failed. */
+  async send(): Promise<void> {
+    if (!this.unsent) return;
+    await this.syncing;
+    if (this.unsent) await this.sync();
+  }
+
+  /** Sends and fetches everything, or waits for the request that is on its way. Resolves when done, also when it failed. */
   sync(): Promise<void> {
     if (this.closed) return Promise.resolve();
     this.syncing ??= this.run().finally(() => {
@@ -227,7 +247,7 @@ export class PlanBook {
     void this.writeDisk();
     if (!this.unsent) return;
     if (last) void api.syncPlan(this.remote, this.nextOps().ops, this.rev, true).catch(() => {});
-    else void this.sync();
+    else void this.send();
   }
 
   private clear(sent: Map<Id, number>): void {

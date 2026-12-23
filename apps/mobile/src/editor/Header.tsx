@@ -52,7 +52,7 @@ function Saving({ editor, small }: { editor: Editor; small?: boolean }) {
       tip={saving === 'offline' ? 'Your changes are on this device and are sent when you are back online.' : (problem ?? 'Try again')}
       onPress={() => {
         toast(saving === 'offline' ? 'Your changes are on this device. They are sent when you are back online.' : (problem ?? 'Trying again…'), { tone: saving === 'stuck' ? 'error' : 'info' });
-        void editor.notebook.sync();
+        void editor.notebook.askAgain();
       }}>
       {label}
     </Press>

@@ -72,7 +72,7 @@ function Export({ summary, pageId, from, close }: { summary: NotebookSummary; pa
     setProblem('');
     try {
       // The server draws the file, so it has to know the latest edits.
-      if (notebook.unsent) await notebook.sync();
+      await notebook.send();
       if (notebook.unsent) throw new ApiError('Your last changes have not been saved online yet. Try again when you are connected.', 0, 'offline');
       const ids = format === 'png' ? (current?.id ?? '') : picked ? names.filter((n) => picked.has(n.id)).map((n) => n.id).join(',') : 'all';
       const saved = await saveExport(from ?? remoteAt(placeOf(summary.id)), exportPath(summary.id, { format, pages: ids, paper }), `${summary.title}.${format}`);

@@ -53,6 +53,8 @@ interface Options {
   type?: string;
   timeout?: number;
   signal?: AbortSignal;
+  /** The app asks again by itself when this fails. */
+  again?: boolean;
   stream?: boolean;
   /** The tab is being closed. A browser still sends this, up to 64 KB, but nobody hears the answer. */
   last?: boolean;
@@ -62,6 +64,12 @@ let onSignedOut: ((remote: Remote) => void) | null = null;
 /** Called when a server no longer accepts our token. */
 export function whenSignedOut(run: (remote: Remote) => void): void {
   onSignedOut = run;
+}
+
+const repeated = new Set<() => void>();
+/** Gives up on everything that the app asks again by itself. After the network was gone, an answer may never come. */
+export function hangUp(): void {
+  for (const stop of repeated) stop();
 }
 
 export function headersFor(remote: Remote): Record<string, string> {
@@ -76,6 +84,7 @@ async function call<T>(remote: Remote, path: string, o: Options, read: (res: Res
   const stop = () => abort.abort();
   if (o.signal?.aborted) stop();
   o.signal?.addEventListener('abort', stop);
+  if (o.again) repeated.add(stop);
   const timer = setTimeout(stop, o.timeout ?? 20_000);
   let res: Response | null = null;
   try {
@@ -103,6 +112,7 @@ async function call<T>(remote: Remote, path: string, o: Options, read: (res: Res
     throw new ApiError(res && o.stream ? 'The connection was lost before Pip finished.' : 'You seem to be offline.', 0, 'offline');
   } finally {
     clearTimeout(timer);
+    repeated.delete(stop);
     o.signal?.removeEventListener('abort', stop);
   }
 }
@@ -125,16 +135,16 @@ export const api = {
   finishGoogle: (r: Remote, code: string, verifier: string) => json<{ token: string; user: Account }>(r, '/auth/google/finish', { json: { code, verifier } }),
   signOut: (r: Remote) => json(r, '/auth/signout', { method: 'POST' }),
 
-  shelf: async (r: Remote) => (await json<{ notebooks: NotebookSummary[] }>(r, '/notebooks')).notebooks,
-  create: async (r: Remote, input: NewNotebook, last = false) => (await json<{ notebook: NotebookSummary }>(r, '/notebooks', { json: input, last })).notebook,
+  shelf: async (r: Remote) => (await json<{ notebooks: NotebookSummary[] }>(r, '/notebooks', { again: true })).notebooks,
+  create: async (r: Remote, input: NewNotebook, last = false) => (await json<{ notebook: NotebookSummary }>(r, '/notebooks', { json: input, last, again: !last })).notebook,
   search: async (r: Remote, q: string, signal?: AbortSignal) => (await json<{ results: SearchHit[] }>(r, `/search?q=${encodeURIComponent(q)}`, { signal })).results,
-  sync: (r: Remote, id: Id, ops: Op[], since: number, last = false) => json<Changes>(r, `${nb(id)}/sync`, { json: { ops, since }, timeout: 60_000, last }),
-  changes: (r: Remote, id: Id, since: number) => json<Changes>(r, `${nb(id)}/changes?since=${since}`, { timeout: 60_000 }),
+  sync: (r: Remote, id: Id, ops: Op[], since: number, last = false) => json<Changes>(r, `${nb(id)}/sync`, { json: { ops, since }, timeout: 60_000, last, again: !last }),
+  changes: (r: Remote, id: Id, since: number) => json<Changes>(r, `${nb(id)}/changes?since=${since}`, { timeout: 60_000, again: true }),
   duplicate: async (r: Remote, id: Id) => (await json<{ notebook: NotebookSummary }>(r, `${nb(id)}/duplicate`, { method: 'POST' })).notebook,
   favorite: (r: Remote, id: Id, on: boolean) => json(r, `${nb(id)}/favorite`, { method: 'PUT', json: { on } }),
   trash: (r: Remote, id: Id, on: boolean) => json(r, `${nb(id)}/trash`, { method: 'PUT', json: { on } }),
   deleteForever: (r: Remote, id: Id) => json(r, nb(id), { method: 'DELETE' }),
-  upload: (r: Remote, id: Id, file: Id, body: BodyInit, type: string) => json(r, `${nb(id)}/files/${file}`, { method: 'PUT', body, type, timeout: 120_000 }),
+  upload: (r: Remote, id: Id, file: Id, body: BodyInit, type: string) => json(r, `${nb(id)}/files/${file}`, { method: 'PUT', body, type, timeout: 120_000, again: true }),
 
   sharing: (r: Remote, id: Id) => json<Sharing>(r, `${nb(id)}/sharing`),
   invite: (r: Remote, id: Id, email: string, role: 'editor' | 'viewer') => json<Sharing & { emailed: boolean }>(r, `${nb(id)}/people`, { method: 'PUT', json: { email, role } }),
@@ -149,14 +159,14 @@ export const api = {
   markTaken: (r: Remote, at: string, message: Id, what: 'added' | 'planned') => json(r, `${at}/chat/${message}/${what}`, { method: 'POST' }),
   attach: (r: Remote, at: string, file: Id, body: BodyInit, type: string) => json(r, `${at}/files/${file}`, { method: 'PUT', body, type, timeout: 120_000 }),
 
-  planChanges: (r: Remote, since: number) => json<PlanChanges>(r, `/plan/changes?since=${since}`, { timeout: 60_000 }),
-  syncPlan: (r: Remote, ops: PlanOp[], since: number, last = false) => json<PlanChanges>(r, '/plan/sync', { json: { ops, since }, timeout: 60_000, last }),
+  planChanges: (r: Remote, since: number) => json<PlanChanges>(r, `/plan/changes?since=${since}`, { timeout: 60_000, again: true }),
+  syncPlan: (r: Remote, ops: PlanOp[], since: number, last = false) => json<PlanChanges>(r, '/plan/sync', { json: { ops, since }, timeout: 60_000, last, again: !last }),
 
   voiceNotes: async (r: Remote, id: Id) => (await json<{ notes: VoiceNote[] }>(r, `${nb(id)}/voice`)).notes,
-  startVoice: (r: Remote, id: Id, note: { id: Id; pageId: Id; language: string }) => json<{ note: VoiceNote }>(r, `${nb(id)}/voice`, { json: note }),
+  startVoice: (r: Remote, id: Id, note: { id: Id; pageId: Id; language: string }) => json<{ note: VoiceNote }>(r, `${nb(id)}/voice`, { json: note, again: true }),
   sendVoice: async (r: Remote, id: Id, note: Id, part: { n: number; at: number; language: string }, wav: BodyInit) =>
-    (await json<{ line: VoiceLine | null }>(r, `${nb(id)}/voice/${note}/parts/${part.n}?at=${part.at.toFixed(2)}&language=${part.language}`, { method: 'PUT', body: wav, type: 'audio/wav', timeout: 90_000 })).line,
-  finishVoice: async (r: Remote, id: Id, note: Id, seconds: number) => (await json<{ note: VoiceNote }>(r, `${nb(id)}/voice/${note}/finish`, { json: { seconds } })).note,
+    (await json<{ line: VoiceLine | null }>(r, `${nb(id)}/voice/${note}/parts/${part.n}?at=${part.at.toFixed(2)}&language=${part.language}`, { method: 'PUT', body: wav, type: 'audio/wav', timeout: 90_000, again: true })).line,
+  finishVoice: async (r: Remote, id: Id, note: Id, seconds: number) => (await json<{ note: VoiceNote }>(r, `${nb(id)}/voice/${note}/finish`, { json: { seconds }, again: true })).note,
   deleteVoice: (r: Remote, id: Id, note: Id) => json(r, `${nb(id)}/voice/${note}`, { method: 'DELETE' }),
 
   schedules: async (r: Remote) => (await json<{ schedules: Schedule[] }>(r, '/schedules')).schedules,

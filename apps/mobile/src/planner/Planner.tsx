@@ -3,7 +3,7 @@ import { router, useIsFocused } from 'expo-router';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Keyboard, RefreshControl, ScrollView, View, type ScrollViewInstance, type ViewInstance } from 'react-native';
 import { useLibrary } from '@/data/library';
-import { syncPlanner, usePlanner } from '@/data/planner';
+import { refreshPlanner, usePlanner } from '@/data/planner';
 import { firstWeekday } from '@/lib/clock';
 import { useKeys, useTitle } from '@/lib/hooks';
 import { useInsets } from '@/lib/insets';
@@ -289,7 +289,7 @@ export function Planner({ view: asked, day: wanted }: { view?: string; day?: str
                   refreshing={pulling}
                   onRefresh={() => {
                     setPulling(true);
-                    void Promise.all([syncPlanner('cloud'), syncPlanner('own')]).finally(() => setPulling(false));
+                    void Promise.all([refreshPlanner('cloud'), refreshPlanner('own')]).finally(() => setPulling(false));
                   }}
                 />
               }>

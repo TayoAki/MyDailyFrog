@@ -2,15 +2,16 @@ import { newId, type Id, type LiveEvent, type NewNotebook, type Notification, ty
 import NetInfo from '@react-native-community/netinfo';
 import { AppState, Platform } from 'react-native';
 import { create } from 'zustand';
+import { fetchFiles, openFiles } from '@/data/files';
+import { onSession, remote, setOwn, useSession, type OwnServer, type Place } from '@/data/session';
+import { loadPlaces } from '@/editor/places';
 import { load, save } from '@/lib/kv';
 import { freeConnection } from '@/lib/network';
-import { api, ApiError, fileUrl, type Remote } from './api';
-import { loadPlaces } from '@/editor/places';
-import { fetchFiles, openFiles } from './files';
+import { api, ApiError, fileUrl, hangUp, type Remote } from './api';
 import { Live } from './live';
 import { forgetNotebook, Notebook, stored, unsentNotebooks } from './notebook';
-import { closePlanners, forgetPlanner, openPlanner, pokePlanner, leavePlanners, syncPlanner } from './planner';
-import { onSession, remote, setOwn, useSession, type OwnServer, type Place } from './session';
+import { closePlanners, forgetPlanner, leavePlanners, openPlanner, plannerUnsent, pokePlanner, refreshPlanner, sendPlans, syncPlanner } from './planner';
+import { unwritten, wakeVoices } from './voice';
 
 export interface ShelfItem extends NotebookSummary {
   place: Place;
@@ -43,7 +44,13 @@ export const placeOf = (id: Id): Place => get().items.find((n) => n.id === id)?.
 
 // Open notebooks. Several parts of the app can use the same one, and it stays until its edits are sent.
 
-const open = new Map<Id, { notebook: Notebook; users: number; opening: Promise<void> }>();
+interface Open {
+  notebook: Notebook;
+  /** None while it only waits for the connection. */
+  users: number;
+  opening: Promise<void>;
+}
+const open = new Map<Id, Open>();
 const lives = new Map<Place, Live>();
 
 function watch(): void {
@@ -62,9 +69,12 @@ export function acquire(id: Id, from: Remote = remote(placeOf(id))): Notebook {
     entry = { notebook, users: 0, opening: notebook.open() };
     open.set(id, entry);
     watch();
-  } else if (entry.notebook.remote.link) {
+  } else {
+    const { notebook, users, opening } = entry;
     // Opened from a link before. Meanwhile the person may have signed in or put it on their shelf.
-    entry.notebook.remote = from;
+    if (notebook.remote.link) notebook.remote = from;
+    // Until now it only waited for the connection.
+    if (!users) void opening.then(() => notebook.askAgain());
   }
   entry.users++;
   return entry.notebook;
@@ -75,13 +85,42 @@ export function release(id: Id): void {
   if (!entry || --entry.users > 0) return;
   void (async () => {
     await entry.opening;
-    if (entry.notebook.unsent) await entry.notebook.sync();
-    if (entry.users > 0) return;
-    open.delete(id);
-    watch();
-    await entry.notebook.close();
+    await entry.notebook.sent();
+    // Somebody may have opened it again in the meantime, and closed it since.
+    if (entry.users > 0 || open.get(id) !== entry) return;
+    await shut(id, entry);
     if (entry.notebook.state.status === 'missing') await forgetNotebook(id);
   })();
+}
+
+async function shut(id: Id, { notebook }: Open): Promise<void> {
+  open.delete(id);
+  watch();
+  await notebook.close();
+}
+
+/** Takes a notebook off this device, also one that still waits for the connection. */
+async function forget(id: Id): Promise<void> {
+  const entry = open.get(id);
+  if (entry && !entry.users) await shut(id, entry);
+  await forgetNotebook(id);
+}
+
+/** Opens what could not be sent the last time. Each of them stays open until it is. */
+async function takeUp(): Promise<void> {
+  for (const { id, link } of await unsentNotebooks()) {
+    if (open.has(id)) continue;
+    acquire(id, link ? { ...remote('cloud'), link } : undefined);
+    release(id);
+  }
+}
+
+/** Makes sure that the server knows the last edits of a notebook, before something happens to it there. */
+export const sendNotebook = (id: Id): Promise<void> => open.get(id)?.notebook.send() ?? Promise.resolve();
+
+/** Makes sure that the server knows a new notebook, without waiting for everything in it. */
+export async function introduce(id: Id): Promise<void> {
+  if (open.get(id)?.notebook.unknown) await sendNotebook(id);
 }
 
 /** Opens a notebook and waits until it is there. It has to be given back with `release`. */
@@ -101,15 +140,21 @@ export async function withNotebook(id: Id, run: (notebook: Notebook) => void): P
 
 let refreshing: Promise<void> | null = null;
 
-export function refreshShelf(): Promise<void> {
+/** Asks what is on the shelf. An answer that is on its way could still fail, or be from before something changed. */
+export async function refreshShelf(): Promise<void> {
+  await refreshing;
   refreshing ??= pull().finally(() => (refreshing = null));
-  return refreshing;
+  await refreshing;
 }
 
 async function pull(): Promise<void> {
-  const places: Place[] = useSession.getState().own ? ['cloud', 'own'] : ['cloud'];
+  const { token, own } = useSession.getState();
+  if (!token) return;
+  const same = () => useSession.getState().token === token && useSession.getState().own === own;
+  const places: Place[] = own ? ['cloud', 'own'] : ['cloud'];
   const answers = await Promise.all(places.map((p) => api.shelf(remote(p)).catch((e: ApiError) => e)));
-  if (useSession.getState().phase !== 'in') return;
+  // Somebody else may have signed in, or a server is no longer connected.
+  if (!same()) return;
   let items = get().items.filter((n) => places.includes(n.place));
   places.forEach((place, i) => {
     const answer = answers[i]!;
@@ -129,8 +174,8 @@ async function pull(): Promise<void> {
       }),
     ];
   });
-  const own = answers[1];
-  set({ loaded: true, offline: answers[0] instanceof ApiError && answers[0].offline, ownProblem: own instanceof Error ? own.message : null });
+  const [cloud, home] = answers;
+  set({ loaded: true, offline: cloud instanceof ApiError && cloud.offline, ownProblem: home instanceof Error ? home.message : null });
   setItems(items);
   for (const place of places) {
     const covers = items.flatMap((n) => (n.place === place && n.cover.image ? [n.cover.image] : []));
@@ -209,10 +254,10 @@ function onLive(place: Place, event: LiveEvent): void {
       void refreshNotifications();
       break;
     case 'access':
-      open.get(event.id)?.notebook.askAgain();
+      void open.get(event.id)?.notebook.askAgain();
       break;
     case 'closed':
-      open.get(event.id)?.notebook.askAgain();
+      void open.get(event.id)?.notebook.askAgain();
       void refreshShelf();
       break;
   }
@@ -223,8 +268,8 @@ function connect(place: Place): void {
   lives.set(
     place,
     new Live(remote(place), (event) => onLive(place, event), () => {
-      for (const { notebook } of open.values()) if (!notebook.remote.link) void notebook.sync();
-      void syncPlanner(place);
+      for (const { notebook } of open.values()) if (!notebook.remote.link) void notebook.askAgain();
+      void refreshPlanner(place);
       void refreshShelf();
       void refreshNotifications();
     }),
@@ -232,12 +277,14 @@ function connect(place: Place): void {
   watch();
 }
 
-/** Something may have changed while nobody was looking. */
-export function wake(): void {
-  for (const live of lives.values()) live.wake();
-  for (const { notebook } of open.values()) void notebook.sync();
-  for (const place of lives.keys()) void syncPlanner(place);
-  if (useSession.getState().phase === 'in') void refreshShelf();
+/** Something may have changed while nobody was looking, or while the network was `gone`. */
+function wake(gone = false): void {
+  if (gone) hangUp();
+  for (const live of lives.values()) live.wake(gone);
+  for (const { notebook } of open.values()) void notebook.askAgain();
+  for (const place of lives.keys()) void refreshPlanner(place);
+  wakeVoices();
+  void refreshShelf();
 }
 
 export async function startLibrary(): Promise<void> {
@@ -246,6 +293,7 @@ export async function startLibrary(): Promise<void> {
     if (event === 'in') return enter();
     for (const live of lives.values()) live.stop();
     lives.clear();
+    hangUp();
     const closing = [...[...open.values()].map(({ notebook }) => notebook.close()), closePlanners()];
     open.clear();
     set(NOTHING);
@@ -262,11 +310,13 @@ export async function startLibrary(): Promise<void> {
     active = state === 'active';
   });
   if (Platform.OS === 'web') window.addEventListener('pagehide', () => leave(true));
-  let connected = true;
-  NetInfo.addEventListener((state) => {
-    const now = state.isConnected !== false;
-    if (now && !connected) wake();
-    connected = now;
+  // From Wi-Fi to mobile data, nothing comes through the old lines anymore, and nobody may say so.
+  let network: string | null = null;
+  NetInfo.addEventListener(({ isConnected, type }) => {
+    if (isConnected === null) return;
+    const now = isConnected ? type : 'none';
+    if (isConnected && network && network !== now) wake(true);
+    network = now;
   });
   // Where live updates cannot get through, for example behind a strict proxy, ask now and then.
   setInterval(() => {
@@ -283,10 +333,7 @@ async function enter(): Promise<void> {
   places.forEach(connect);
   void refreshShelf();
   void refreshNotifications();
-  for (const { id, link } of await unsentNotebooks()) {
-    acquire(id, link ? { ...remote('cloud'), link } : undefined);
-    release(id);
-  }
+  await takeUp();
 }
 
 // Changes from the shelf. They show at once and are taken back when the server refuses.
@@ -295,6 +342,7 @@ async function attempt(id: Id, change: Partial<ShelfItem>, run: (r: Remote) => P
   const before = get().items;
   patch(id, change);
   try {
+    await introduce(id);
     await run(remote(placeOf(id)));
   } catch (error) {
     set({ items: before });
@@ -304,26 +352,33 @@ async function attempt(id: Id, change: Partial<ShelfItem>, run: (r: Remote) => P
 }
 
 export const setFavorite = (id: Id, favorite: boolean) => attempt(id, { favorite }, (r) => api.favorite(r, id, favorite));
-export const setTrashed = (id: Id, on: boolean) => attempt(id, { trashedAt: on ? Date.now() : null }, (r) => api.trash(r, id, on));
+export async function setTrashed(id: Id, on: boolean): Promise<void> {
+  // The server takes no edits for a notebook in the trash. So the last ones go first, and others wait until it is back.
+  await attempt(id, { trashedAt: on ? Date.now() : null }, async (r) => {
+    if (on) await sendNotebook(id);
+    await api.trash(r, id, on);
+  });
+  if (!on) void open.get(id)?.notebook.askAgain();
+}
 
 export async function removeForever(id: Id): Promise<void> {
   await api.deleteForever(remote(placeOf(id)), id);
   setItems(get().items.filter((n) => n.id !== id));
-  await forgetNotebook(id);
+  await forget(id);
 }
 
 export async function leave(id: Id): Promise<void> {
+  await sendNotebook(id);
   const r = remote(placeOf(id));
   const email = placeOf(id) === 'own' ? useSession.getState().own!.email : useSession.getState().user!.email;
   await api.removePerson(r, id, email);
   setItems(get().items.filter((n) => n.id !== id));
-  await forgetNotebook(id);
+  await forget(id);
 }
 
 export async function duplicate(id: Id): Promise<void> {
   const place = placeOf(id);
-  // The copy is made on the server, so it has to know the latest edits.
-  await open.get(id)?.notebook.sync();
+  await sendNotebook(id);
   const copy = await api.duplicate(remote(place), id);
   setItems([{ ...copy, place }, ...get().items]);
 }
@@ -347,10 +402,30 @@ export async function joinLink(token: string): Promise<Id> {
   return notebook.id;
 }
 
+/** How long somebody waits for a bad connection who only wants to sign out. */
+const PATIENCE = 4000;
+
+/** Sends what the servers do not know yet, or one of them, before it is taken off this device. Returns what is left. */
+export async function sendRest(place?: Place): Promise<{ notebooks: number; planner: boolean }> {
+  const there = (id: Id) => !place || placeOf(id) === place;
+  await takeUp();
+  const books = [...open.values()].filter(({ notebook }) => there(notebook.id));
+  const late = new Promise((resolve) => setTimeout(resolve, PATIENCE));
+  await Promise.race([late, Promise.all([...books.map(({ notebook, opening }) => opening.then(() => notebook.send())), sendPlans(place)])]);
+  const left = new Set(books.flatMap(({ notebook }) => (notebook.unsent ? [notebook.id] : [])));
+  for (const id of await unwritten()) if (there(id)) left.add(id);
+  return { notebooks: left.size, planner: plannerUnsent(place) };
+}
+
+/** The same account on the same server. Its access token may be another one. */
+export const sameServer = (a: OwnServer, b: OwnServer): boolean => a.base === b.base && a.email === b.email;
+
 export async function connectOwn(own: OwnServer): Promise<void> {
   const before = useSession.getState().own;
-  if (before && (before.base !== own.base || before.email !== own.email)) await forgetPlanner('own');
+  if (before && !sameServer(before, own)) await disconnectOwn();
   await setOwn(own);
+  // What is open goes on with the new token.
+  for (const [id, { notebook }] of open) if (placeOf(id) === 'own') notebook.remote = remote('own');
   void openPlanner('own');
   connect('own');
   await refreshShelf();
@@ -360,11 +435,13 @@ export async function connectOwn(own: OwnServer): Promise<void> {
 export async function disconnectOwn(): Promise<void> {
   lives.get('own')?.stop();
   lives.delete('own');
-  for (const n of get().items) if (n.place === 'own') await forgetNotebook(n.id);
+  for (const n of get().items) if (n.place === 'own') await forget(n.id);
   await forgetPlanner('own');
   await setOwn(null);
   set({ ownProblem: null });
   setItems(get().items.filter((n) => n.place !== 'own'));
+  // An answer that was on its way did not count anymore.
+  void refreshShelf();
 }
 
 /** Live updates for somebody who opened a shared link. */
@@ -373,9 +450,9 @@ export function followLink(r: Remote, notebook: Notebook): () => void {
     r,
     (event) => {
       if (event.type === 'notebook') notebook.poke(event.rev);
-      if (event.type === 'access' || event.type === 'closed') notebook.askAgain();
+      if (event.type === 'access' || event.type === 'closed') void notebook.askAgain();
     },
-    () => void notebook.sync(),
+    () => void notebook.askAgain(),
   );
   live.watch([notebook.id]);
   return () => live.stop();

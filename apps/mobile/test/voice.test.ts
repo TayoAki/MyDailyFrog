@@ -12,6 +12,8 @@ let h: Harness;
 let ear: Awaited<ReturnType<typeof fake>>;
 let token: string;
 let offline = false;
+/** The server does not take new notebooks, for example because it is being restarted. */
+let busy = false;
 /** What the transcription service answers, in turn. A number is an error. */
 let answers: (string | number)[] = [];
 const languages: string[] = [];
@@ -26,7 +28,11 @@ before(async () => {
   });
   h = await boot({ SIGNUPS: 'open', TRANSCRIBE_BASE_URL: ear.url });
   token = await h.signIn('ana@example.com');
-  globalThis.fetch = ((...args: Parameters<typeof fetch>) => (offline && String(args[0]).startsWith(h.url) ? Promise.reject(new TypeError('Failed to fetch')) : online(...args))) as typeof fetch;
+  globalThis.fetch = ((...args: Parameters<typeof fetch>) => {
+    const url = String(args[0]);
+    if (offline && url.startsWith(h.url)) return Promise.reject(new TypeError('Failed to fetch'));
+    return busy && url === `${h.url}/api/notebooks` ? Promise.resolve(new Response('{}', { status: 503 })) : online(...args);
+  }) as typeof fetch;
 });
 after(async () => {
   globalThis.fetch = online;
@@ -145,6 +151,25 @@ describe('voice notes', () => {
     await until('the note', () => later.state.kept.length === 0);
     assert.deepEqual(allNotes(later.state)[0]!.lines.map((l) => l.text), ['One.', 'Two.']);
     assert.deepEqual(spoken(), []);
+  });
+
+  it('keeps a recording in a new notebook until the server has the notebook', async () => {
+    const p = page();
+    const notebook = new Notebook(newId(), { base: h.url, token });
+    const voice = new Voice(notebook);
+    open.push(voice, notebook);
+    busy = true;
+    await notebook.begin({ id: notebook.id, title: 'New', cover: { art: 'petals', turn: 0 }, content: [{ page: p, elements: [] }] }, { id: 'me', name: 'Ana' });
+    await voice.record(p.id);
+    say();
+    await until('the first try', () => voice.state.kept[0]?.parts.length === 1 && notebook.state.saving === 'stuck');
+    await voice.finish();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    assert.equal(voice.state.kept.length, 1);
+    busy = false;
+    answers = ['Hello.'];
+    await until('the note', () => voice.state.kept.length === 0);
+    assert.deepEqual(voice.state.notes?.map((n) => n.lines.map((l) => l.text)), [['Hello.']]);
   });
 
   it('says so when nothing was heard, and leaves nothing behind', async () => {

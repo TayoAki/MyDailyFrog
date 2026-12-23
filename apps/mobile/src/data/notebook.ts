@@ -141,6 +141,11 @@ export class Notebook {
     return this.dirty.size > 0 || this.files.length > 0 || this.create !== null;
   }
 
+  /** The server has not even heard of it. */
+  get unknown(): boolean {
+    return this.create !== null;
+  }
+
   // Opening and storing
 
   async open(): Promise<void> {
@@ -395,13 +400,37 @@ export class Notebook {
       });
   }
 
-  /** The rights may have changed. A request that is on its way could still bring the old ones. */
-  askAgain(): void {
-    void (this.syncing ?? Promise.resolve()).then(() => this.sync());
+  /** The connection may be back, or the rights may have changed. What is on its way could still fail, or bring what was there before. */
+  async askAgain(): Promise<void> {
+    await this.syncing;
+    this.failures = 0;
+    await this.sync();
   }
 
-  /** Sends and fetches everything. Resolves when done, also when it failed. */
+  /** Makes sure that the server knows the last edit. What is on its way may have left before it. Resolves when done, also when it failed. */
+  async send(): Promise<void> {
+    if (!this.unsent) return;
+    await this.syncing;
+    if (this.unsent) await this.sync();
+  }
+
+  /** Resolves once the server knows everything. Without a connection, that takes until it is back. */
+  async sent(): Promise<void> {
+    await this.send();
+    const done = () => !this.unsent || this.state.status === 'missing';
+    if (done()) return;
+    await new Promise<void>((resolve) => {
+      const stop = this.store.subscribe(() => {
+        if (!done()) return;
+        stop();
+        resolve();
+      });
+    });
+  }
+
+  /** Sends and fetches everything, or waits for the request that is on its way. Resolves when done, also when it failed. */
   sync(): Promise<void> {
+    if (this.closed) return Promise.resolve();
     if (this.syncing) return this.syncing;
     if (this.syncTimer) clearTimeout(this.syncTimer);
     this.syncTimer = null;
@@ -508,7 +537,7 @@ export class Notebook {
   leave(last: boolean): void {
     void this.writeDisk();
     if (!this.unsent) return;
-    if (!last) void this.sync();
+    if (!last) void this.send();
     else if (this.create) void api.create(this.remote, this.create, true).catch(() => {});
     // Pictures go before anything that shows them, and they are too big for this moment.
     else if (!this.files.length) void api.sync(this.remote, this.id, this.nextOps().ops, this.rev, true).catch(() => {});
@@ -591,7 +620,8 @@ export class Notebook {
       this.touched.dirty = this.touched.files = true;
       this.lostRights = true;
       this.store.setState({ problem: 'You can only read this notebook now.' });
-      if (this.failures++ < 2) void Promise.resolve().then(() => this.sync());
+      // The request that was refused counts as being on its way until this has ended.
+      if (this.failures++ < 2) void this.syncing?.then(() => this.sync());
       return;
     }
     const offline = problem.offline || problem.status === 401;

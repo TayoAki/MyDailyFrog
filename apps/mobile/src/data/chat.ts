@@ -231,7 +231,7 @@ export const chatOf = (notebook: Notebook): Chat =>
     key: `nb/${notebook.id}/chat`,
     at: chatAbout(notebook.id),
     remote: notebook.remote,
-    sync: () => Promise.all([notebook.unsent ? notebook.sync() : null, sendPlans()]),
+    sync: () => Promise.all([notebook.send(), sendPlans()]),
   });
 
 /** The conversation about somebody's plans. */

@@ -83,6 +83,26 @@ describe('a notebook on two devices', () => {
     assert.equal(again.unsent, false);
   });
 
+  it('sends the last line when the app goes to the background, also while another one is on its way', async (t) => {
+    const { id, page: p } = await fresh();
+    kv.use('pocket');
+    const a = await device(id);
+    // A phone stops all timers in the background.
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    a.edit({ elements: [words(p.id, 'one')] });
+    onSend = () => {
+      onSend = null;
+      a.edit({ elements: [words(p.id, 'two')] });
+      a.leave(false);
+    };
+    void a.sync();
+    const end = Date.now() + 5000;
+    while (a.unsent && Date.now() < end) await new Promise((resolve) => setImmediate(resolve));
+    t.mock.timers.reset();
+    kv.use('laptop');
+    assert.deepEqual(texts(await device(id), p.id).sort(), ['one', 'two']);
+  });
+
   it('does not redraw elements that only came back from the server', async () => {
     const { id, page: p } = await fresh();
     const a = await device(id);
@@ -333,8 +353,7 @@ describe('access', () => {
     await api.invite(remote(), id, 'ben@example.com', 'viewer');
     b.edit({ elements: [words(p.id, 'too late')] });
     await b.sync();
-    await new Promise((r) => setTimeout(r, 100));
-    await b.sync();
+    for (let i = 0; i < 100 && texts(b, p.id).length; i++) await new Promise((r) => setTimeout(r, 10));
     assert.deepEqual(texts(b, p.id), []);
     assert.equal(b.canEdit, false);
     assert.match(b.state.problem!, /only read/);

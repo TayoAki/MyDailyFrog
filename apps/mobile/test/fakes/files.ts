@@ -1,3 +1,4 @@
+export const openFiles = async () => {};
 const files = new Map<string, Uint8Array<ArrayBuffer>>();
 export const keepFile = async (id: string, data: Uint8Array<ArrayBuffer>) => void files.set(id, data);
 export const readFile = async (id: string) => files.get(id) ?? null;

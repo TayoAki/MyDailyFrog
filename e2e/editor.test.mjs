@@ -161,6 +161,32 @@ scenario('changes made without a connection are sent later', async (join) => {
   await maya.page.getByRole('status').getByText(/offline|not saved|on this device/i).first().waitFor();
   await maya.context.setOffline(false);
   await maya.stored(id, (b) => b.elements.length === 1, 'the line to arrive once there is a connection');
+
+  // Also when nobody looks at the notebook anymore.
+  await maya.context.setOffline(true);
+  await maya.drag([300, 500], [500, 600]);
+  await maya.button('Back to the shelf').click();
+  await maya.button('New notebook').waitFor();
+  await maya.context.setOffline(false);
+  await maya.stored(id, (b) => b.elements.length === 2, 'the line from the notebook that was closed');
+
+  // Signing out takes everything off this device, so it asks as long as something is only there.
+  await maya.context.setOffline(true);
+  await maya.button(/^Tunnel/).click();
+  await maya.page.getByTestId('paper').waitFor();
+  await maya.page.keyboard.press('p');
+  await maya.drag([600, 500], [700, 600]);
+  await maya.button('Back to the shelf').click();
+  await maya.button('Your account').click();
+  await maya.item('Sign out').click();
+  await maya.page.getByText(/^Changes to one notebook have not reached the server yet\./).waitFor();
+  await maya.button('Cancel').click();
+  await maya.context.setOffline(false);
+  await maya.button('Your account').click();
+  await maya.item('Sign out').click();
+  await maya.page.getByPlaceholder('Email address').waitFor();
+  await maya.signIn();
+  await maya.stored(id, (b) => b.elements.length === 3, 'the last line, which was sent before signing out');
 }, { allow: /ERR_INTERNET_DISCONNECTED|WebSocket/ });
 
 scenario('the last line before a tab is closed is not lost', async (join) => {
